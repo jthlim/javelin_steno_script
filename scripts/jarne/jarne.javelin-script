@@ -142,6 +142,7 @@ const TIMER_ID_RGB_UPDATE = 0;
 const TIMER_ID_SCREEN_SAVER = 1;
 const TIMER_ID_PAIRING_HOLD = 2;
 const TIMER_ID_CAPS_RELEASE = 3;
+const TIMER_ID_TIMER = 4;
 
 const DYNAMIC_STENO_DISPLAY_WPM = 0;
 const DYNAMIC_STENO_DISPLAY_PAPER_TAPE = 1;
@@ -885,6 +886,19 @@ func drawDisplayOverlay() {
     var batteryIndex = (getBatteryPercentage() * 9 + 50) / 100;
     drawImage(0, DISPLAY_WIDTH-14, 0, BATTERY_LEVEL_STATUS_IMAGES + batteryIndex * 26);
   }
+
+  if (isDateTimeValid()) {
+    var seconds = formatDateTime("%S");
+    var delay = (528 + 60 - (seconds[0] * 10 + seconds[1])) * 1000;
+    startTimer(TIMER_ID_TIMER, delay, 0, @redrawDisplayOverlay);
+
+    // Clear the region.
+    setDrawColor(0, 0);
+    drawRect(0, 0, DISPLAY_HEIGHT-18, DISPLAY_WIDTH, DISPLAY_HEIGHT-2);
+    setDrawColor(0, 1);
+
+    drawText(0, DISPLAY_WIDTH/2, DISPLAY_HEIGHT-4, 0, 1, formatDateTime("%H:%M"));
+  }
 }
 
 func redrawDisplayOverlay() {
@@ -1138,6 +1152,8 @@ func rgbUpdateUnderglowWhite() {
 }
 
 func rgbButtonPressRandomColor() {
+  if (lastButtonIndex < 0) return;
+
   keyColorData[lastButtonIndex] = rand() & 0xffff;
 
   // If there's no update of keys in the tick loop, update it now.
@@ -3095,6 +3111,7 @@ func init() {
   }
   setScript(SCRIPT_ID_BEACON_STARTED, @onBeaconStarted);
   setScript(SCRIPT_ID_LOCATION_ADVERTISING_UPDATE, @drawDisplayOverlay);
+  setScript(SCRIPT_ID_RTC_UPDATE, @drawDisplayOverlay);
 
   updateBoardPower();
   updateScreenSaverTimer();

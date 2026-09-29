@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:javelin_steno_script/javelin_script_syntax_highlight.dart';
+import 'package:material_ui/material_ui.dart';
 
 class JavelinScriptText(
   final String text, {

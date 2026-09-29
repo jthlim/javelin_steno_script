@@ -1168,6 +1168,8 @@ func rgbUpdateUnderglowWhite() {
 }
 
 func rgbButtonPressRandomColor() {
+  if (lastButtonIndex < 0) return;
+
   keyColorData[lastButtonIndex] = rand() & 0xffff;
 
   // If there's no update of keys in the tick loop, update it now.

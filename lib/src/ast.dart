@@ -2040,25 +2040,31 @@ class CallFunctionAstNode({
     context.scriptCallDepth--;
   }
 
+  void _markParameters(ScriptReachability context) {
+    for (final parameter in parameters) {
+      parameter.mark(context);
+    }
+  }
+
   @override
   void mark(ScriptReachability context) {
     final definition = context.module.functions[name];
-    if (definition is InBuiltScriptFunction) {
-      for (final parameter in parameters) {
-        parameter.mark(context);
-      }
-    } else if (definition is ScriptFunction) {
-      updateEvaluation(ExecutionContext(0, context.module));
-      if (evaluationResult?.isInt() ?? false) {
-        return;
-      }
+    switch (definition) {
+      case InBuiltScriptFunction():
+        _markParameters(context);
+        break;
 
-      for (final parameter in parameters) {
-        parameter.mark(context);
-      }
+      case ScriptFunction():
+        updateEvaluation(ExecutionContext(0, context.module));
+        if (evaluationResult?.isInt() ?? false) {
+          return;
+        }
 
-      context.functions.add(name);
-      definition.mark(context);
+        _markParameters(context);
+
+        context.functions.add(name);
+        definition.mark(context);
+        break;
     }
   }
 

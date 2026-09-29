@@ -16,6 +16,12 @@ class InstructionList extends Iterable<ScriptInstruction> {
   }
 
   @override
+  bool get isEmpty => instructions.isEmpty;
+
+  @override
+  bool get isNotEmpty => instructions.isNotEmpty;
+
+  @override
   Iterator<ScriptInstruction> get iterator => instructions.iterator;
 
   @override
@@ -45,17 +51,13 @@ class InstructionList extends Iterable<ScriptInstruction> {
   }
 
   void optimizeRightFactor() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    // To avoid jumps being equivalent, do do a layout
+    // To avoid jumps being equivalent, do a full layout
     var offset = 0;
     for (final instruction in instructions) {
       offset += instruction.layoutFinalPass(offset);
     }
 
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       if (instruction is NopInstruction) {
         final reference = instruction.reference;
@@ -81,11 +83,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
   }
 
   void optimizeTrueFalseJumps() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       if (instruction is PushIntValueInstruction) {
         final value = instruction.value;
@@ -156,11 +154,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
   //
   //     retz
   void optimizeJumpOverRet() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       final next = instruction.next;
       if (next is! ReturnInstruction) {
@@ -185,11 +179,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
 
   // Replace jump to ret, jump to jump, and jump to function
   void optimizeJumpTarget(int byteCodeVersion) {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       if (instruction is JumpInstructionBase) {
         ScriptInstruction? target = instruction.target.firstNonNopInstruction;
@@ -245,11 +235,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
   }
 
   void optimizeCallReturn() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       if (instruction is CallFunctionInstruction) {
         final nextInstruction = instruction.next;
@@ -298,11 +284,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
   }
 
   void optimizeDeadCode() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       var next = instruction.next;
       if (!instruction.hasReference) {
@@ -318,11 +300,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
 
   // Remove unnecessary jump instructions
   void optimizeJumpToNext() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       if (instruction is! JumpInstructionBase || !instruction.isJumpToNext()) {
         instruction = instruction.next;
@@ -338,11 +316,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
   }
 
   void optimizeConditionalJumpToNext() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       if (instruction is! JumpInstructionBase || !instruction.isJumpToNext()) {
         instruction = instruction.next;
@@ -375,11 +349,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
     //
     // And vice versa for jz.
 
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       if (instruction is! JumpInstructionBase || !instruction.isConditional) {
         instruction = instruction.next;
@@ -457,11 +427,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
   // up increment/decrement opportunities, which also reduces the number of
   // instructions.
   void optimizeEqualsAndNotEquals() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       if (instruction is! OperatorInstruction) {
         instruction = instruction.next;
@@ -534,11 +500,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
   }
 
   void optimizeNot() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       if (instruction is! OperatorInstruction || instruction.operator != .not) {
         instruction = instruction.next;
@@ -669,11 +631,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
 
   // If there are two consecutive ret instructions, remove the first one.
   void optimizeConsecutiveRet() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       final nextInstruction = instruction.next;
       if (instruction is! ReturnInstruction) {
@@ -743,11 +701,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
   }
 
   void optimizeStoreLoad() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
-    ScriptInstruction? instruction = instructions.first;
+    var instruction = instructions.firstOrNull;
     while (instruction != null) {
       final nextInstruction = instruction.next;
       if (instruction is! StoreLocalValueInstruction) {
@@ -785,15 +739,11 @@ class InstructionList extends Iterable<ScriptInstruction> {
   }
 
   void optimizeFunctionReference() {
-    if (instructions.isEmpty) {
-      return;
-    }
-
     // First build function name -> target Name map.
     final functionTargets = <String, String?>{};
 
     for (
-      ScriptInstruction? instruction = instructions.first;
+      var instruction = instructions.firstOrNull;
       instruction != null;
       instruction = instruction.next
     ) {
@@ -810,7 +760,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
     }
 
     for (
-      ScriptInstruction? instruction = instructions.first;
+      var instruction = instructions.firstOrNull;
       instruction != null;
       instruction = instruction.next
     ) {
@@ -833,9 +783,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
   ) {
     final startInstruction = startFunctionInstructions[name];
     if (startInstruction == null) return;
-
     if (requiredFunctions.contains(startInstruction)) return;
-
     requiredFunctions.add(startInstruction);
 
     for (
@@ -863,7 +811,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
     final requiredFunctions = <StartFunctionInstruction>{};
 
     for (
-      ScriptInstruction? instruction = instructions.first;
+      var instruction = instructions.firstOrNull;
       instruction != null;
       instruction = instruction.next
     ) {
@@ -880,7 +828,7 @@ class InstructionList extends Iterable<ScriptInstruction> {
     );
 
     for (
-      ScriptInstruction? instruction = instructions.first;
+      var instruction = instructions.firstOrNull;
       instruction != null;
       instruction = instruction?.next
     ) {

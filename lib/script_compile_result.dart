@@ -54,7 +54,7 @@ class const ScriptCompileResult({
     }
 
     return ScriptCompileResult.scripts(
-      scripts: [script],
+      scripts: [UnicodeScriptBindings.constants, script],
       inBuiltFunctions: UnicodeScriptBindings.functions,
       requiredFunctions: UnicodeScriptBindings.createRootFunctionList(),
       maximumScriptByteCodeSize: maximumByteCodeSize,
@@ -122,11 +122,8 @@ class const ScriptCompileResult({
     }
   }
 
-  const new ok(
-    int size,
-    Uint8List data,
-    ScriptByteCodeBuilder builder,
-  ) : this(
+  const new ok(int size, Uint8List data, ScriptByteCodeBuilder builder)
+    : this(
         success: true,
         message: 'OK, $size bytes',
         size: size,
@@ -135,18 +132,9 @@ class const ScriptCompileResult({
       );
 
   const new failed(String message)
-    : this(
-        success: false,
-        message: message,
-        size: 0,
-      );
+    : this(success: false, message: message, size: 0);
 
-  const new empty()
-    : this(
-        success: false,
-        message: 'No script',
-        size: 0,
-      );
+  const new empty() : this(success: false, message: 'No script', size: 0);
 
   ScriptCompileResult copyWith({
     bool? success,
