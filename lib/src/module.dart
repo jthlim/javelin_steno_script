@@ -1,9 +1,16 @@
+import 'package:javelin_steno_script/src/token.dart';
+
 import 'ast.dart';
 import 'executor.dart';
 import 'functions.dart';
 import 'parser.dart';
 
-class ScriptLocalVariable(final String name, final int index, [final int? arraySize]);
+class ScriptLocalVariable(
+  final String name,
+  final int index,
+  final int? arraySize,
+  final bool readOnly,
+);
 
 class ScriptLocals({
   Map<String, AstNode>? constants,
@@ -25,6 +32,7 @@ class ScriptLocals({
 
 class ScriptFunction(
   @override final String functionName, {
+  final Token? token,
   Map<String, AstNode>? constants,
   Map<String, String>? aliases,
 }) implements ScriptFunctionDefinition {
@@ -62,7 +70,7 @@ class ScriptFunction(
 
   void addParameter(String parameterName) {
     parameters.add(parameterName);
-    addLocalVar(parameterName, null);
+    addLocalVar(parameterName, null, false);
   }
 
   void addAlias(String key, String value) {
@@ -83,7 +91,7 @@ class ScriptFunction(
     locals.constants[constantName] = value;
   }
 
-  int addLocalVar(String localName, int? arraySize) {
+  int addLocalVar(String localName, int? arraySize, bool readOnly) {
     // Copy on write.
     if (localsStack.lastOrNull == locals) {
       locals = locals.clone();
@@ -94,6 +102,7 @@ class ScriptFunction(
       localName,
       index,
       arraySize,
+      readOnly,
     );
 
     locals.localVariableCount += arraySize ?? 1;
@@ -117,6 +126,7 @@ class ScriptGlobal({
   required final int index,
   required final int? arraySize,
   required final AstNode? initializer,
+  required final bool readOnly,
 });
 
 class ScriptModule(List<InBuiltScriptFunction> builtInFunctions) {

@@ -1,0 +1,258 @@
+const TIMER_ID_ANIMATION = 0;
+
+// This is extracted from incoming reports to identify shift/control/alt/command faster.
+var modifierByte = 0;
+
+func init() {
+  setScript(SCRIPT_ID_BATTERY_UPDATE, @redrawDisplayOverlay);
+  setScript(SCRIPT_ID_DISPLAY_OVERLAY, @drawDisplayOverlay);
+  setScript(SCRIPT_ID_CONNECTION_UPDATE, @onConnectionUpdated);
+  setScript(SCRIPT_ID_KEYBOARD_LED_STATUS_UPDATE, @drawScreen);
+  setScript(SCRIPT_ID_REPORT_RECEIVED, @onReportReceived);
+  onConnectionUpdated();
+}
+
+func redrawDisplayOverlay() {
+  // Mark the screen dirty
+  drawRect(0, 0, 0, 0, 0);
+}
+
+func drawBatteryImage(x, y, chargePercent, charging) {
+  const BATTERY_LEVEL_STATUS_IMAGES = [[
+    // battery0
+    0c 0c f8 01 08 01 08 01 08 01 08 01 08 01 08 01
+    08 01 08 01 08 01 f8 01 f0 00
+
+    // battery1
+    0c 0c f8 01 f8 01 08 01 08 01 08 01 08 01 08 01
+    08 01 08 01 08 01 f8 01 f0 00
+
+    // battery2
+    0c 0c f8 01 f8 01 f8 01 08 01 08 01 08 01 08 01
+    08 01 08 01 08 01 f8 01 f0 00
+
+    // battery3
+    0c 0c f8 01 f8 01 f8 01 f8 01 08 01 08 01 08 01
+    08 01 08 01 08 01 f8 01 f0 00
+
+    // battery4
+    0c 0c f8 01 f8 01 f8 01 f8 01 f8 01 08 01 08 01
+    08 01 08 01 08 01 f8 01 f0 00
+
+    // battery5
+    0c 0c f8 01 f8 01 f8 01 f8 01 f8 01 f8 01 08 01
+    08 01 08 01 08 01 f8 01 f0 00
+
+    // battery6
+    0c 0c f8 01 f8 01 f8 01 f8 01 f8 01 f8 01 f8 01
+    08 01 08 01 08 01 f8 01 f0 00
+
+    // battery7
+    0c 0c f8 01 f8 01 f8 01 f8 01 f8 01 f8 01 f8 01
+    f8 01 08 01 08 01 f8 01 f0 00
+
+    // battery8
+    0c 0c f8 01 f8 01 f8 01 f8 01 f8 01 f8 01 f8 01
+    f8 01 f8 01 08 01 f8 01 f0 00
+
+    // battery9
+    0c 0c f8 01 f8 01 f8 01 f8 01 f8 01 f8 01 f8 01
+    f8 01 f8 01 f8 01 f8 01 f0 00
+  ]];
+
+  const CHARGING_STATUS_IMAGE = [[
+    0c 0c f8 01 08 01 08 01 68 01 70 04 78 03 ec 01
+    e2 00 68 01 08 01 f8 01 f0 00
+  ]];
+
+  // BatteryPercentage is 0 when not connected.
+  if (charging) {
+    drawImage(0, x, y, CHARGING_STATUS_IMAGE);
+  } else {
+    // Map 0-100 -> 0-9.
+    // (value * 9 + 50) / 100
+    var batteryIndex = (chargePercent * 9 + 50) / 100;
+    drawImage(0, x, y, BATTERY_LEVEL_STATUS_IMAGES + batteryIndex * 26);
+  }
+}
+
+func drawDisplayOverlay() {
+  const OVERLAY_HEIGHT = 16;
+
+  const USB_STATUS_IMAGE = [[
+    09 0c 30 00 78 00 b0 00 06 0d ff 0f 86 0c 58 00
+    3c 00 18 00
+  ]];
+
+  const KEYBOARD_STATUS_IMAGE = [[
+    12 0c fe 07 03 0c 6d 0b 6d 0b 01 08 6d 0b 6d 0b
+    01 0b 6d 0b 6d 0b 01 0b 6d 0b 6d 0b 01 08 6d 0b
+    6d 0b 03 0c fe 07
+  ]];
+
+  // Clear the region.
+  setDrawColor(0, 0);
+  drawRect(0, 0, 0, JAVELIN_DISPLAY_WIDTH, OVERLAY_HEIGHT);
+  setDrawColor(0, 1);
+
+  if (isConnected(CONNECTION_USB)) {
+    drawImage(0, 1, 1, USB_STATUS_IMAGE);
+  }
+
+  if (isConnected(CONNECTION_BLE)) {
+    drawImage(0, 15, 1, KEYBOARD_STATUS_IMAGE);
+  }
+
+  if (getBatteryCount() == 2) {
+    const LEFT_BATTERY_MARKER_ICON = [[05 08 ff 80 80 80 80]];
+    drawImage(0, JAVELIN_DISPLAY_WIDTH-48, 2, LEFT_BATTERY_MARKER_ICON);
+    drawBatteryImage(JAVELIN_DISPLAY_WIDTH-40, 0, getBatteryCharge(0), isBatteryCharging(0));
+
+    const RIGHT_BATTERY_MARKER_ICON = [[05 08 ff 11 11 11 ee]];
+    drawImage(0, JAVELIN_DISPLAY_WIDTH-22, 2, RIGHT_BATTERY_MARKER_ICON);
+    drawBatteryImage(JAVELIN_DISPLAY_WIDTH-14, 0, getBatteryCharge(1), isBatteryCharging(1));
+  } else {
+    var batteryPercentage = getBatteryPercentage();
+    if (batteryPercentage) {
+      drawBatteryImage(JAVELIN_DISPLAY_WIDTH-14, 0, batteryPercentage, isCharging());
+    }
+  }
+}
+
+var startAnimationTime;
+var activeAnimationAssetName;
+var animationFrameSize;
+var animationFrameCount;
+var animationCallback;
+
+func playAnimation(assetName, frameCount, endAnimationCallback) {
+  if (assetName == activeAnimationAssetName) return;
+
+  var assetSize = getAssetSize(assetName);
+  if (assetSize == 0) return;
+
+  animationFrameSize = getAssetSize(assetName) / frameCount;
+  activeAnimationAssetName = assetName;
+  animationFrameCount = frameCount;
+  animationCallback = endAnimationCallback;
+  startAnimationTime = getTime();
+  startTimer(TIMER_ID_ANIMATION, 30, 1, @drawScreen);
+}
+
+func stopAnimation() {
+  // Revert back to wpm display.
+  if (activeAnimationAssetName || !isTimerActive(TIMER_ID_ANIMATION)) {
+    startTimer(TIMER_ID_ANIMATION, 1000, 1, @drawScreen);
+    activeAnimationAssetName = 0;
+  }
+}
+
+var drawCount;
+func drawScreen() {
+  clearDisplay(0);
+
+  if (activeAnimationAssetName) {
+    var frame = (getTime() - startAnimationTime) / 33;
+    if (animationCallback && frame >= animationFrameCount) {
+      activeAnimationAssetName = 0;
+      animationCallback();
+    } else {
+      frame %= animationFrameCount;
+      var image = getAsset(activeAnimationAssetName) + frame*animationFrameSize;
+      drawImage(0, JAVELIN_DISPLAY_WIDTH/2 - image[0]/2, 16, image);
+    }
+  } else {
+    drawText(0, JAVELIN_DISPLAY_WIDTH/2, JAVELIN_DISPLAY_HEIGHT-20, FONT_ID_LARGE_DIGITS, TEXT_ALIGNMENT_MIDDLE, formatString("%d", getWpm(5)));
+    drawText(0, JAVELIN_DISPLAY_WIDTH/2, JAVELIN_DISPLAY_HEIGHT-4, FONT_ID_NORMAL, TEXT_ALIGNMENT_MIDDLE, "wpm");
+  }
+
+
+  const CAPS_LOCK_IMAGE = [[
+    10 10
+    00 01 80 01 c0 01 e0 01 f0 67 f8 67 fc 67 fe 67
+    fe 67 fc 67 f8 67 f0 67 e0 01 c0 01 80 01 00 01
+  ]];
+  if (getLedStatus(LED_STATUS_CAPS_LOCK)) {
+    drawImage(0, JAVELIN_DISPLAY_WIDTH - 20, JAVELIN_DISPLAY_HEIGHT - 18, CAPS_LOCK_IMAGE);
+  }
+
+//  drawCount += 1;
+//  drawText(0, 0, JAVELIN_DISPLAY_HEIGHT-2, 0, 0, formatString("%d", drawCount));
+
+  const SHIFT_IMAGE = [[
+    10 10
+    00 01 80 01 c0 01 e0 01 f0 7f f8 7f fc 7f fe 7f
+    fe 7f fc 7f f8 7f f0 7f e0 01 c0 01 80 01 00 01
+  ]];
+
+  const CONTROL_IMAGE = [[
+    10 10
+    00 00 00 00 40 00 60 00 30 00 18 00 0c 00 06 00
+    06 00 0c 00 18 00 30 00 60 00 40 00 00 00 00 00
+  ]];
+
+  const ALT_IMAGE = [[
+    10 10
+    00 00 00 30 00 30 00 30 00 30 00 38 00 1e 80 07
+    e0 01 78 30 1c 30 0c 30 0c 30 0c 30 0c 30 00 00
+  ]];
+
+  const COMMAND_IMAGE = [[
+    10 10
+    00 00 3c 3c 7e 7e 66 66 66 66 fe 7f fc 3f 60 06
+    60 06 fc 3f fe 7f 66 66 66 66 7e 7e 3c 3c 00 00
+  ]];
+
+  var x = 0;
+  var y = 48;
+  if (modifierByte & 0x11) {
+     drawImage(0, x, y, CONTROL_IMAGE);
+     x += 20;
+  } 
+  if (modifierByte & 0x22) {
+     drawImage(0, x, y, SHIFT_IMAGE);
+     x += 20;
+     if (x >= 40) { x = 0; y -= 20; }
+  } 
+  if (modifierByte & 0x44) {
+     drawImage(0, x, y, ALT_IMAGE);
+     x += 20;
+     if (x >= 40) { x = 0; y -= 20; }
+  } 
+  if (modifierByte & 0x88) {
+     drawImage(0, x, y, COMMAND_IMAGE);
+     x += 20;
+  } 
+}
+
+var wasConnected = isBleProfileConnected(0);
+func onConnectionUpdated() {
+  var connected = isBleProfileConnected(0);
+
+  if (activeAnimationAssetName == "bluetooth_connected.gif") {
+    // Do nothing.. don't interrupt it.
+  } else if (connected && !wasConnected) {
+    playAnimation("bluetooth_connected.gif", 60, @onConnectionUpdated);
+  } else if (isHostSleeping()) {
+    playAnimation("computer_sleeping.gif", 60, 0);
+  } else if (isBleScanning()) {
+    playAnimation(isBleProfilePaired(0) ? "bluetooth_waiting.gif" : "bluetooth_pairing.gif", 60, 0);
+  } else {
+    if (!connected) {
+      modifierByte = 0;
+    }
+    stopAnimation();
+  }
+
+  wasConnected = connected;
+  drawScreen();
+}
+
+func onReportReceived(interface, report, data, length) {
+  if (interface == 0 && report == 1) {
+    if (data[0] != modifierByte) {
+      modifierByte = data[0];
+      drawScreen();
+    }
+  }
+}

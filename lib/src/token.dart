@@ -8,6 +8,7 @@ enum TokenType {
   ifKeyword,
   returnKeyword,
   varKeyword,
+  finalKeyword,
   breakKeyword,
   continueKeyword,
   staticKeyword,
@@ -74,7 +75,6 @@ class const Token({
   final int? intValue,
   final String? stringValue,
 }) {
-
   @override
   int get hashCode =>
       type.hashCode ^

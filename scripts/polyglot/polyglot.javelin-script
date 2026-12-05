@@ -8,22 +8,22 @@ func setLayer(layerIndex, layerIdEvent) {
 }
 
 func dispatchToLayer(functions) {
-  var f = functions[<resolveLayerIndex()>];
+  final f = functions[<resolveLayerIndex()>];
   f();
 }
 
 func dispatchToLayer1(functions, x) {
-  var f = functions[<resolveLayerIndex()>];
+  final f = functions[<resolveLayerIndex()>];
   f(x);
 }
 
 func dispatchToLayer2(functions, x, y) {
-  var f = functions[<resolveLayerIndex()>];
+  final f = functions[<resolveLayerIndex()>];
   f(x, y);
 }
 
 func dispatchToLayer3(functions, x, y, z) {
-  var f = functions[<resolveLayerIndex()>];
+  final f = functions[<resolveLayerIndex()>];
   f(x, y, z);
 }
 
@@ -55,10 +55,10 @@ func activateDynamic() {
   dispatchToLayer([<@activate0, @activate1, @activate2, @activate3, @activate4>]);
 }
 func activateGlobal() {
-  if (([[00 01 00 00 00]][resolveLayerIndex()])) {
+  if ((resolveLayerIndex() == 1)) {
     pressAll();
   }
-  setEnableButtonStates(([[01 00 00 00 00]][resolveLayerIndex()]));
+  setEnableButtonStates((resolveLayerIndex() == 0));
 }
 func deactivate0() {
 }

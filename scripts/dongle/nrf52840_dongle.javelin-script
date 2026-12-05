@@ -1,0 +1,50 @@
+const TIMER_ID_RGB = 0;
+
+var ledOn = 0;
+
+func init() {
+  setScript(SCRIPT_ID_CONNECTION_UPDATE, @onConnectionUpdated);
+  onConnectionUpdated();
+}
+
+func setGpioRgb(r, g, b) {
+  const RED_LED_PIN = 8;
+  const GREEN_LED_PIN = 41;
+  const BLUE_LED_PIN = 12;
+
+  setGpioPin(RED_LED_PIN, !r);
+  setGpioPin(GREEN_LED_PIN, !g);
+  setGpioPin(BLUE_LED_PIN, !b);
+}
+
+func onConnectionUpdated() {
+  if (isHostSleeping()) {
+    stopTimer(TIMER_ID_RGB);
+    setGpioRgb(0, 1, 1);
+  } else if (isBleProfileConnected(0)) {
+    stopTimer(TIMER_ID_RGB);
+    setGpioRgb(0, 1, 0);
+  } else if (isBleScanning()) {
+    if (isBleProfilePaired(0)) {
+      pairedRgbUpdate();
+      startTimer(TIMER_ID_RGB, 500, 1, @pairedRgbUpdate);
+    } else {
+      pairingRgbUpdate();
+      startTimer(TIMER_ID_RGB, 250, 1, @pairingRgbUpdate);
+    }
+  } else {
+    stopTimer(TIMER_ID_RGB);
+    setGpioRgb(1, 0, 0);
+  }
+}
+
+func pairedRgbUpdate() {
+  ledOn = !ledOn;
+  setGpioRgb(0, ledOn, 0);
+}
+
+func pairingRgbUpdate() {
+  ledOn = !ledOn;
+  setGpioRgb(0, 0, ledOn);
+}
+

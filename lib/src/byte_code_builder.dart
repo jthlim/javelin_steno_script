@@ -52,7 +52,7 @@ class ScriptByteCodeBuilder({
   void _createInstructionList() {
     // Add header and root element. This name is used by InstructionList.
     addInstruction(
-      StartFunctionInstruction(ScriptFunction('\$byteCodeRoot'), true, false),
+      StartFunctionInstruction(ScriptFunction('\$byteCodeRoot'), isPure: false),
     );
     _headerBytes = Uint8List(6 + 2 * requiredFunctions.length);
     _headerBytes.setRange(0, 4, 'JSS$byteCodeVersion'.codeUnits);
@@ -77,8 +77,7 @@ class ScriptByteCodeBuilder({
       // Set up placeholder instruction.
       final functionStart = StartFunctionInstruction(
         function,
-        function.isLocked,
-        function.isPure(),
+        isPure: function.isPure(),
       );
       functions[function.functionName] = functionStart;
       addInstruction(functionStart);

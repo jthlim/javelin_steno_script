@@ -425,6 +425,7 @@ class Tokenizer(final String _input, final String _filename) {
             'continue': TokenType.continueKeyword,
             'do': TokenType.doKeyword,
             'else': TokenType.elseKeyword,
+            'final': TokenType.finalKeyword,
             'for': TokenType.forKeyword,
             'func': TokenType.funcKeyword,
             'if': TokenType.ifKeyword,

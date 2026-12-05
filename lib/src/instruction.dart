@@ -3,12 +3,12 @@
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:collection/collection.dart';
+
 import 'ast.dart';
 import 'byte_code_builder.dart';
 import 'functions.dart';
 import 'string_data.dart';
-
-import 'package:collection/collection.dart';
 
 enum ScriptOpcode {
   pushConstantBegin(0),
@@ -1097,10 +1097,9 @@ final class ReturnIfNotZeroInstruction extends SingleOpcodeInstruction {
 }
 
 final class StartFunctionInstruction(
-  final ScriptFunctionDefinition function,
-  final bool isLocked,
-  final bool isPure,
-) extends ScriptInstruction {
+  final ScriptFunctionDefinition function, {
+  required final bool isPure,
+}) extends ScriptInstruction {
   @override
   bool get hasReference => true;
 

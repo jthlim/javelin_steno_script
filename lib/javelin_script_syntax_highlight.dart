@@ -51,7 +51,9 @@ class SyntaxHighlightingRule(
 
     // Keywords
     SyntaxHighlightingRule(
-      RegExp(r'\b(?:func|for|const|var|return|if|else|while|do|static)\b'),
+      RegExp(
+        r'\b(?:func|for|const|var|final|return|if|else|while|do|static)\b|#\w+',
+      ),
       const TextStyle(color: Color(0xFFAD1457)), // pink800
       const TextStyle(color: Color(0xFFF48FB1)), // pink200
     ),

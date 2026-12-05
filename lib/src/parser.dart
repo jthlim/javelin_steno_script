@@ -91,6 +91,10 @@ class Parser.tokenizer(Tokenizer tokenizer, final ScriptModule _module) {
           _parseGlobalVar();
           break;
 
+        case .finalKeyword:
+          _parseGlobalFinal();
+          break;
+
         case .funcKeyword:
           _parseFunc();
           break;
@@ -197,10 +201,29 @@ class Parser.tokenizer(Tokenizer tokenizer, final ScriptModule _module) {
     }
     _assertToken(.semiColon);
 
-    _addGlobal(name, arraySize, initializer);
+    _addGlobal(name, arraySize, initializer, false);
   }
 
-  void _addGlobal(String name, int? arraySize, AstNode? initializer) {
+  void _parseGlobalFinal() {
+    _assertToken(.finalKeyword);
+    final nameToken = _currentToken;
+    _assertToken(.identifier);
+    final name = nameToken.stringValue!;
+    _assertUniqueName(name);
+
+    _assertToken(.assign);
+    final initializer = _parseExpression();
+    _assertToken(.semiColon);
+
+    _addGlobal(name, null, initializer, true);
+  }
+
+  void _addGlobal(
+    String name,
+    int? arraySize,
+    AstNode? initializer,
+    bool readOnly,
+  ) {
     final index = _module.globalsUsedCount;
     final globalsUsedCount = arraySize ?? 1;
 
@@ -213,6 +236,7 @@ class Parser.tokenizer(Tokenizer tokenizer, final ScriptModule _module) {
       index: index,
       arraySize: arraySize,
       initializer: initializer,
+      readOnly: readOnly,
     );
     _module.globalsUsedCount += globalsUsedCount;
   }
@@ -225,7 +249,7 @@ class Parser.tokenizer(Tokenizer tokenizer, final ScriptModule _module) {
     _assertUniqueName(name);
     _assertToken(.openParen);
 
-    final function = ScriptFunction(name);
+    final function = ScriptFunction(name, token: nameToken);
     _module.functions[name] = function;
 
     final previousFunction = _function;
@@ -293,13 +317,15 @@ class Parser.tokenizer(Tokenizer tokenizer, final ScriptModule _module) {
   }
 
   String _parseLambda() {
+    final lineDelta = _currentToken.line - (_function?.token?.line ?? 0);
     final name =
-        '\$anonymous_function_${_currentToken.line}_${_currentToken.column}';
+        '\$${_function?.functionName ?? 'lambda'}_${lineDelta}_${_currentToken.column}';
 
     final previousFunction = _function;
 
     final function = ScriptFunction(
       name,
+      token: _currentToken,
       constants: _function?.locals.constants,
       aliases: _function?.locals.aliases,
     );
@@ -871,15 +897,36 @@ class Parser.tokenizer(Tokenizer tokenizer, final ScriptModule _module) {
 
     if (isStatic) {
       final alias = '\$${name}_${nameToken.line}_${nameToken.column}';
-      _addGlobal(alias, arraySize, initializer);
+      _addGlobal(alias, arraySize, initializer, false);
       _function!.addAlias(name, alias);
       return NopAstNode();
     }
 
-    final index = _function!.addLocalVar(name, arraySize);
+    final index = _function!.addLocalVar(name, arraySize, false);
     if (initializer == null) {
       return NopAstNode();
     }
+
+    return StoreValueAstNode(
+      isGlobal: false,
+      index: index,
+      expression: initializer,
+      isInitialization: true,
+    );
+  }
+
+  AstNode _parseLocalFinal() {
+    _assertToken(.finalKeyword);
+    final nameToken = _currentToken;
+    _assertToken(.identifier);
+    final name = nameToken.stringValue!;
+    _assertUniqueName(name);
+
+    _assertToken(.assign);
+    final initializer = _parseExpression();
+    _assertToken(.semiColon);
+
+    final index = _function!.addLocalVar(name, null, true);
 
     return StoreValueAstNode(
       isGlobal: false,
@@ -1112,6 +1159,11 @@ class Parser.tokenizer(Tokenizer tokenizer, final ScriptModule _module) {
     // Find out index.
     if (_module.globals.containsKey(name)) {
       final global = _module.globals[name]!;
+      if (global.readOnly) {
+        throw FormatException(
+          '$name is a final and cannot be assigned near $_currentToken',
+        );
+      }
       if (global.arraySize != null) {
         if (indexExpression == null) {
           throw FormatException(
@@ -1145,6 +1197,11 @@ class Parser.tokenizer(Tokenizer tokenizer, final ScriptModule _module) {
       }
     } else if (_function!.locals.variables.containsKey(name)) {
       final localVariable = _function!.locals.variables[name]!;
+      if (localVariable.readOnly) {
+        throw FormatException(
+          '$name is a final and cannot be assigned near $_currentToken',
+        );
+      }
       if (localVariable.arraySize != null) {
         if (indexExpression == null) {
           throw FormatException(
@@ -1391,6 +1448,8 @@ class Parser.tokenizer(Tokenizer tokenizer, final ScriptModule _module) {
         return _parseIfStatement();
       case .varKeyword:
         return _parseLocalVar(isStatic: false);
+      case .finalKeyword:
+        return _parseLocalFinal();
       case .identifier:
         return _parseAssignOrFunctionCall();
       case .returnKeyword:

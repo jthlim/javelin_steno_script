@@ -151,7 +151,7 @@
       "patterns": [
         {
           "name": "keyword",
-          "match": "\\b(const|var|static)\\b"
+          "match": "\\b(const|var|final|static)\\b"
         },
         {
           "name": "keyword.control",

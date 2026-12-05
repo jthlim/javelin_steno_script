@@ -65,22 +65,22 @@ func setLayerNoRelease(layerIndex, layerIdEvent) {
 }
 
 func dispatchToLayer(functions) {
-  var f = functions[<resolveLayerIndex()>];
+  final f = functions[<resolveLayerIndex()>];
   f();
 }
 
 func dispatchToLayer1(functions, x) {
-  var f = functions[<resolveLayerIndex()>];
+  final f = functions[<resolveLayerIndex()>];
   f(x);
 }
 
 func dispatchToLayer2(functions, x, y) {
-  var f = functions[<resolveLayerIndex()>];
+  final f = functions[<resolveLayerIndex()>];
   f(x, y);
 }
 
 func dispatchToLayer3(functions, x, y, z) {
-  var f = functions[<resolveLayerIndex()>];
+  final f = functions[<resolveLayerIndex()>];
   f(x, y, z);
 }
 
@@ -171,25 +171,22 @@ func activateDynamic() {
   dispatchToLayer([<@activate0, @activate1, @activate2, @activate3, @activate4, @activate5, @activate6>]);
 }
 func activateGlobal() {
-  if (([[01 01 01 01 00 01 00]][resolveLayerIndex()])) {
+  if (((0b0101111 >>> resolveLayerIndex()) & 1)) {
     pressAll();
   }
-  setEnableButtonStates(00);
+  setEnableButtonStates(0);
   updateDisplay();
 }
 func deactivate0() {
-  clearResolvedModTap();
 }
 
 func deactivate1() {
 }
 
 func deactivate2() {
-  clearResolvedModTap();
 }
 
 func deactivate3() {
-  clearResolvedModTap();
 }
 
 func deactivate4() {
@@ -1073,7 +1070,7 @@ const TIMER_ID_MODTAP = 99;
 // struct ModTapData {
 //   handler
 //   group
-//   flags
+//   flags (high 16 bits is buttonIndex)
 //   layerActivations
 //   holdTriggerTime
 // }
@@ -1090,10 +1087,10 @@ var modTapDataCount;
 var modTapData[MODTAP_DATA_LENGTH * MODTAP_ENTRY_COUNT];
 var modTapLayerPossibility[7];
 
-func findModTapIndex(handler) var {
-  for (var i = 0; i < modTapDataCount; i = i + 1) {
-    if (modTapData[i * MODTAP_DATA_LENGTH + MODTAP_DATA_OFFSET_HANDLER] == handler &&
-        (modTapData[i * MODTAP_DATA_LENGTH + MODTAP_DATA_OFFSET_FLAGS] & MODTAP_FLAG_RELEASED) == 0) {
+func findModTapIndex(buttonIndex) var {
+  for (var i = 0; i < modTapDataCount; i += 1) {
+    final flags = modTapData[i * MODTAP_DATA_LENGTH + MODTAP_DATA_OFFSET_FLAGS];
+    if ((flags >> 16) == buttonIndex && (flags & MODTAP_FLAG_RELEASED) == 0) {
       return i;
     }
   }
@@ -1103,33 +1100,18 @@ func findModTapIndex(handler) var {
 
 func clearPendingModTap() {
   while (modTapDataCount) {
-    var state = modTapData[MODTAP_DATA_OFFSET_FLAGS] & MODTAP_FLAG_STATE;
+    final state = modTapData[MODTAP_DATA_OFFSET_FLAGS] & MODTAP_FLAG_STATE;
     var handler = modTapData[MODTAP_DATA_OFFSET_HANDLER];
 
     // Prevent infinite recursion if the handler ends up calling clearPendingModTap.
     removeModTapIndex(0);
 
     if (state == MODTAP_STATE_UNRESOLVED) {
-      handler(MODTAP_HANDLER_PRESS_TAP);
-      handler(MODTAP_HANDLER_RELEASE_TAP);
+      handler = handler(MODTAP_HANDLER_PRESS_TAP);
+      final _ = handler(MODTAP_HANDLER_RELEASE_TAP);
     } else {
-      handler(state);
+      final _ = handler(state);
     }
-  }
-}
-
-func clearResolvedModTap() {
-  for (var i = 0; i < modTapDataCount;) {
-    var base = i * MODTAP_DATA_LENGTH;
-    var flags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
-    var state = flags & MODTAP_FLAG_STATE;
-    if (state != MODTAP_STATE_UNRESOLVED) {
-      var handler = modTapData[base + MODTAP_DATA_OFFSET_HANDLER];
-      removeModTapIndex(i);
-      handler(state);
-      continue;
-    }
-    i = i + 1;
   }
 }
 
@@ -1138,14 +1120,14 @@ func removeModTapIndex(i) {
   if (modTapDataCount == 0) return;
 
   modTapDataCount = modTapDataCount - 1;
-  var end = modTapDataCount * MODTAP_DATA_LENGTH;
-  for (i = i * MODTAP_DATA_LENGTH; i < end; i = i + 1) {
+  final end = modTapDataCount * MODTAP_DATA_LENGTH;
+  for (i = i * MODTAP_DATA_LENGTH; i < end; i += 1) {
     modTapData[i] = modTapData[i + MODTAP_DATA_LENGTH];
   }
 }
 
 func areAllModTapEntriesFromGroup(group) var {
-  for (var i = 0; i < modTapDataCount; i = i + 1) {
+  for (var i = 0; i < modTapDataCount; i += 1) {
     if ((modTapData[i * MODTAP_DATA_LENGTH + MODTAP_DATA_OFFSET_GROUP] & group) == 0) {
       return 0;
     }
@@ -1154,7 +1136,7 @@ func areAllModTapEntriesFromGroup(group) var {
 }
 
 func areAllModTapEntriesResolved() var {
-  for (var i = 0; i < modTapDataCount; i = i + 1) {
+  for (var i = 0; i < modTapDataCount; i += 1) {
     if ((modTapData[i * MODTAP_DATA_LENGTH + MODTAP_DATA_OFFSET_FLAGS] & MODTAP_FLAG_STATE) == MODTAP_STATE_UNRESOLVED) {
       return 0;
     }
@@ -1165,8 +1147,8 @@ func areAllModTapEntriesResolved() var {
 func hasResolvedHoldInOtherGroup(group) var {
   if (group == 0) return 0;
 
-  for (var i = 0; i < modTapDataCount; i = i + 1) {
-    var base = i * MODTAP_DATA_LENGTH;
+  for (var i = 0; i < modTapDataCount; i += 1) {
+    final base = i * MODTAP_DATA_LENGTH;
     if ((modTapData[base + MODTAP_DATA_OFFSET_GROUP] & group) == 0 &&
         (modTapData[base + MODTAP_DATA_OFFSET_FLAGS] & MODTAP_FLAG_STATE) == MODTAP_STATE_RESOLVED_HOLD) {
       return 1;
@@ -1176,10 +1158,12 @@ func hasResolvedHoldInOtherGroup(group) var {
 }
 
 // Tap press/release and hold release can never trigger a change in the modTapData list.
-func handleModTapPress(handler, group, layerActivations, holdTime) {
+func handleModTapPress(handler, buttonIndex, group, layerActivations, holdTime) {
+  if (findModTapIndex(buttonIndex) >= 0) return;
+
   var activation = layerActivations[resolveLayerIndex()];
   if (!areAllModTapEntriesResolved()) {
-    for (var i = 0; i < 7; i = i + 1) {
+    for (var i = 0; i < 7; i += 1) {
       if (modTapLayerPossibility[i]) {
         activation = activation | layerActivations[i];
       }
@@ -1187,18 +1171,7 @@ func handleModTapPress(handler, group, layerActivations, holdTime) {
   }
 
   if (isInPressAll()) {
-    if (activation != MODTAP_ACTIVATION_HOLD && (activation & MODTAP_ACTIVATION_LAYER_CHANGE) == 0) return;
-    var i = findModTapIndex(handler);
-    var base = i * MODTAP_DATA_LENGTH;
-    if (base >= 0) {
-      var state = modTapData[base + MODTAP_DATA_OFFSET_FLAGS] & MODTAP_FLAG_STATE;
-      modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = MODTAP_STATE_UNRESOLVED;
-      if (state != MODTAP_STATE_UNRESOLVED) {
-        handler(state);
-        updateModTapTimer();
-      }
-      return;
-    }
+    if ((activation & MODTAP_ACTIVATION_HOLD) == 0 && (activation & MODTAP_ACTIVATION_LAYER_CHANGE) == 0) return;
   }
 
   // Shouldn't happen, but for safety.
@@ -1212,33 +1185,32 @@ func handleModTapPress(handler, group, layerActivations, holdTime) {
     // This also takes care of the case where there are no entries.
     if (areAllModTapEntriesFromGroup(group)) {
       for (var i = 0; i < modTapDataCount;) {
-        var base = i * MODTAP_DATA_LENGTH;
-        var entryHandler = modTapData[base + MODTAP_DATA_OFFSET_HANDLER];
-        var entryFlags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
-        var state = entryFlags & MODTAP_FLAG_STATE;
+        final base = i * MODTAP_DATA_LENGTH;
+        final entryFlags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
+        final state = entryFlags & MODTAP_FLAG_STATE;
         if (state == MODTAP_STATE_RESOLVED_HOLD) {
+          final entryHandler = modTapData[base + MODTAP_DATA_OFFSET_HANDLER];
           removeModTapIndex(i);
-          entryHandler(MODTAP_HANDLER_RELEASE_HOLD);
+          final _ = entryHandler(MODTAP_HANDLER_RELEASE_HOLD);
           continue;
         } else if (state == MODTAP_STATE_UNRESOLVED) {
-          modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = entryFlags | MODTAP_STATE_RESOLVED_TAP;
-          entryHandler(MODTAP_HANDLER_PRESS_TAP);
+          if (triggerModTap(i, entryFlags, MODTAP_STATE_RESOLVED_TAP)) continue;
         }
-        i = i + 1;
+        i += 1;
       }
     }
   }
 
   // Get the status of the existing list before adding a new entry.
-  var allPreviousEntriesAreResolved = areAllModTapEntriesResolved();
+  final allPreviousEntriesAreResolved = areAllModTapEntriesResolved();
 
   // Add the mod tap entry
   // Must be done before processing any immediate holds.
-  var base = modTapDataCount * MODTAP_DATA_LENGTH;
-  modTapDataCount = modTapDataCount + 1;
+  final base = modTapDataCount * MODTAP_DATA_LENGTH;
+  modTapDataCount += 1;
   modTapData[base + MODTAP_DATA_OFFSET_HANDLER] = handler;
   modTapData[base + MODTAP_DATA_OFFSET_GROUP] = group;
-  modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = MODTAP_STATE_UNRESOLVED;
+  modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = MODTAP_STATE_UNRESOLVED | (buttonIndex << 16);
   modTapData[base + MODTAP_DATA_OFFSET_LAYER_ACTIVATIONS] = layerActivations;
   modTapData[base + MODTAP_DATA_OFFSET_HOLD_TRIGGER_TIME] = getTime() + holdTime;
 
@@ -1246,16 +1218,16 @@ func handleModTapPress(handler, group, layerActivations, holdTime) {
   if (allPreviousEntriesAreResolved) {
     activation = layerActivations[resolveLayerIndex()] & MODTAP_ACTIVATION_TAP_AND_HOLD;
     if (activation == MODTAP_ACTIVATION_TAP) {
-      modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = MODTAP_STATE_RESOLVED_TAP;
-      handler(MODTAP_HANDLER_PRESS_TAP);
+      modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = MODTAP_STATE_RESOLVED_TAP | (buttonIndex << 16);
+      modTapData[base + MODTAP_DATA_OFFSET_HANDLER] = handler(MODTAP_HANDLER_PRESS_TAP);
     } else if (activation == MODTAP_ACTIVATION_HOLD) {
-      modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = MODTAP_STATE_RESOLVED_HOLD;
-      handler(MODTAP_HANDLER_PRESS_HOLD);
+      modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = MODTAP_STATE_RESOLVED_HOLD | (buttonIndex << 16);
+      modTapData[base + MODTAP_DATA_OFFSET_HANDLER] = handler(MODTAP_HANDLER_PRESS_HOLD);
     } else if (activation == MODTAP_ACTIVATION_TAP_AND_HOLD) {
       // If another group has been resolved to hold, tap immediately.
       if (hasResolvedHoldInOtherGroup(group)) {
-        modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = MODTAP_STATE_RESOLVED_TAP;
-        handler(MODTAP_HANDLER_PRESS_TAP);
+        modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = MODTAP_STATE_RESOLVED_TAP | (buttonIndex << 16);
+        modTapData[base + MODTAP_DATA_OFFSET_HANDLER] = handler(MODTAP_HANDLER_PRESS_TAP);
       }
     }
   }
@@ -1263,67 +1235,67 @@ func handleModTapPress(handler, group, layerActivations, holdTime) {
   updateModTapTimer();
 }
 
-func handleModTapRelease(handler) {
-  var i = findModTapIndex(handler);
+func handleModTapRelease(handler, buttonIndex) {
+  var i = findModTapIndex(buttonIndex);
 
   var group = 0;
 
   // If handler is not in list, do nothing.
-  if (i != -1) {
-    var base = i * MODTAP_DATA_LENGTH;
+  if (i >= 0) {
+    final base = i * MODTAP_DATA_LENGTH;
     group = modTapData[base + MODTAP_DATA_OFFSET_GROUP];
-    var flags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
+    final flags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
 
     // Mark the handler as released.
     modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = flags | MODTAP_FLAG_RELEASED;
 
-    var state = flags & MODTAP_FLAG_STATE;
+    final state = flags & MODTAP_FLAG_STATE;
     if (state != MODTAP_STATE_UNRESOLVED) {
+      final entryHandler = modTapData[base + MODTAP_DATA_OFFSET_HANDLER];
       removeModTapIndex(i);
-      handler(state);
+      final _ = entryHandler(state);
     }
   }
 
   for (i = 0; i < modTapDataCount;) {
-    var base = i * MODTAP_DATA_LENGTH;
-    var flags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
-    var state = flags & MODTAP_FLAG_STATE;
+    final base = i * MODTAP_DATA_LENGTH;
+    final flags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
+    final state = flags & MODTAP_FLAG_STATE;
     var entryHandler = modTapData[base + MODTAP_DATA_OFFSET_HANDLER];
     if (flags & MODTAP_FLAG_RELEASED) {
       removeModTapIndex(i);
       if (state == MODTAP_STATE_UNRESOLVED) {
-        entryHandler(MODTAP_HANDLER_PRESS_TAP);
-        entryHandler(MODTAP_HANDLER_RELEASE_TAP);
+        entryHandler = entryHandler(MODTAP_HANDLER_PRESS_TAP);
+        final _ = entryHandler(MODTAP_HANDLER_RELEASE_TAP);
       } else {
-        entryHandler(state);
+        final _ = entryHandler(state);
       }
       continue;
     }
 
     if (state == MODTAP_STATE_UNRESOLVED) {
-      var activation = modTapData[base + MODTAP_DATA_OFFSET_LAYER_ACTIVATIONS][resolveLayerIndex()] & MODTAP_ACTIVATION_TAP_AND_HOLD;
+      final activation = modTapData[base + MODTAP_DATA_OFFSET_LAYER_ACTIVATIONS][resolveLayerIndex()] & MODTAP_ACTIVATION_TAP_AND_HOLD;
       if(activation == MODTAP_ACTIVATION_TAP_AND_HOLD && (modTapData[base + MODTAP_DATA_OFFSET_GROUP] & group) == 0) {
         updateModTapTimer();
         return;
       } else if (activation & MODTAP_ACTIVATION_TAP) {
         modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = flags | MODTAP_STATE_RESOLVED_TAP;
-        entryHandler(MODTAP_HANDLER_PRESS_TAP);
+        modTapData[base + MODTAP_DATA_OFFSET_HANDLER] = entryHandler(MODTAP_HANDLER_PRESS_TAP);
       } else if (activation & MODTAP_ACTIVATION_HOLD) {
         modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = flags | MODTAP_STATE_RESOLVED_HOLD;
-        entryHandler(MODTAP_HANDLER_PRESS_HOLD);
-        continue;
+        modTapData[base + MODTAP_DATA_OFFSET_HANDLER] = entryHandler(MODTAP_HANDLER_PRESS_HOLD);
       }
     }
-    i = i + 1;
+    i += 1;
   }
 }
 
 func findFirstUnresolvedModTapEntry() var {
-  var layerIndex = resolveLayerIndex();
-  for (var i = 0; i < modTapDataCount; i = i + 1) {
-    var base = i * MODTAP_DATA_LENGTH;
-    var flags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
-    var activation = modTapData[base + MODTAP_DATA_OFFSET_LAYER_ACTIVATIONS][layerIndex] & MODTAP_ACTIVATION_TAP_AND_HOLD;
+  final layerIndex = resolveLayerIndex();
+  for (var i = 0; i < modTapDataCount; i += 1) {
+    final base = i * MODTAP_DATA_LENGTH;
+    final flags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
+    final activation = modTapData[base + MODTAP_DATA_OFFSET_LAYER_ACTIVATIONS][layerIndex] & MODTAP_ACTIVATION_TAP_AND_HOLD;
 
     // If not resolved, not tap only and not released.
     if (activation == MODTAP_ACTIVATION_TAP_AND_HOLD && (flags & (MODTAP_FLAG_STATE | MODTAP_FLAG_RELEASED)) == 0) {
@@ -1334,14 +1306,14 @@ func findFirstUnresolvedModTapEntry() var {
 }
 
 func updateModTapTimer() {
-  var i = findFirstUnresolvedModTapEntry();
-  var base = i * MODTAP_DATA_LENGTH;
+  final i = findFirstUnresolvedModTapEntry();
+  final base = i * MODTAP_DATA_LENGTH;
   if (base < 0)  {
     stopTimer(TIMER_ID_MODTAP);
     return;
   }
 
-  var delay = modTapData[base + MODTAP_DATA_OFFSET_HOLD_TRIGGER_TIME] - getTime();
+  final delay = modTapData[base + MODTAP_DATA_OFFSET_HOLD_TRIGGER_TIME] - getTime();
   if (delay <= 0) {
     resolveModTap(modTapData[base + MODTAP_DATA_OFFSET_GROUP], modTapData[base + MODTAP_DATA_OFFSET_HANDLER]);
   } else {
@@ -1351,16 +1323,16 @@ func updateModTapTimer() {
 
 // Returns true if entry was removed.
 func triggerModTap(i, flags, resolved) var {
-  var base = i * MODTAP_DATA_LENGTH;
+  final base = i * MODTAP_DATA_LENGTH;
   var handler = modTapData[base + MODTAP_DATA_OFFSET_HANDLER];
   if (flags & MODTAP_FLAG_RELEASED) {
     removeModTapIndex(i);
-    handler(resolved - 1);  // Constants chosen so that this maps to press of the resolved type.
-    handler(resolved);      // Constants chosen so that this maps to release of the resolved type.
+    handler = handler(resolved - 1);  // Constants chosen so that this maps to press of the resolved type.
+    final _ = handler(resolved);      // Constants chosen so that this maps to release of the resolved type.
     return 1;
   } else {
     modTapData[base + MODTAP_DATA_OFFSET_FLAGS] = flags | resolved;
-    handler(resolved - 1);
+    modTapData[base + MODTAP_DATA_OFFSET_HANDLER] = handler(resolved - 1);
     return 0;
   }
 }
@@ -1369,24 +1341,29 @@ func resolveModTap(group, handler) {
   var i = 0;
   while (i < modTapDataCount) {
     // Resolve same group to hold, resolve different group to tap.
-    var base = i * MODTAP_DATA_LENGTH;
-    var flags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
+    final base = i * MODTAP_DATA_LENGTH;
+    final flags = modTapData[base + MODTAP_DATA_OFFSET_FLAGS];
     if ((flags & MODTAP_FLAG_STATE) == MODTAP_STATE_UNRESOLVED) {
-      var activation = modTapData[base + MODTAP_DATA_OFFSET_LAYER_ACTIVATIONS][resolveLayerIndex()] & MODTAP_ACTIVATION_TAP_AND_HOLD;
-      var entryGroup = modTapData[base + MODTAP_DATA_OFFSET_GROUP];
+      final activation = modTapData[base + MODTAP_DATA_OFFSET_LAYER_ACTIVATIONS][resolveLayerIndex()] & MODTAP_ACTIVATION_TAP_AND_HOLD;
+      final entryGroup = modTapData[base + MODTAP_DATA_OFFSET_GROUP];
 
       if (activation == MODTAP_ACTIVATION_TAP_AND_HOLD && entryGroup == 0 && handler != modTapData[base + MODTAP_DATA_OFFSET_HANDLER]) {
         updateModTapTimer();
         return;
       }
 
-      if ((entryGroup & group) == 0 && (activation & MODTAP_ACTIVATION_TAP)) {
+      if (entryGroup != 0 && (entryGroup & group) == 0 && (activation & MODTAP_ACTIVATION_TAP)) {
         if (triggerModTap(i, flags, MODTAP_STATE_RESOLVED_TAP)) continue;
       } else if (activation & MODTAP_ACTIVATION_HOLD) {
-        triggerModTap(i, flags, MODTAP_STATE_RESOLVED_HOLD);
-        // Restart, because handler can call something that updates the list.
-        i = 0;
-        continue;
+        if ((flags & MODTAP_FLAG_RELEASED) == 0) {
+          triggerModTap(i, flags, MODTAP_STATE_RESOLVED_HOLD);
+          // Restart, because handler can call something that updates the list.
+          i = 0;
+          continue;
+        } else {
+          removeModTapIndex(i);
+          continue;
+        }
       } else if (activation & MODTAP_ACTIVATION_TAP) {
         if (triggerModTap(i, flags, MODTAP_STATE_RESOLVED_TAP)) continue;
       } else {
@@ -1394,14 +1371,14 @@ func resolveModTap(group, handler) {
         continue;
       }
     }
-    i = i + 1;
+    i += 1;
   }
 }
 
 // After first unresolved non-tap only entry has timed out
 func updateModTap() {
-  var i = findFirstUnresolvedModTapEntry();
-  var base = i * MODTAP_DATA_LENGTH;
+  final i = findFirstUnresolvedModTapEntry();
+  final base = i * MODTAP_DATA_LENGTH;
   if (base < 0) return;
 
   if (getTime() - modTapData[base + MODTAP_DATA_OFFSET_HOLD_TRIGGER_TIME] < 0) {
@@ -1411,1153 +1388,978 @@ func updateModTap() {
   resolveModTap(modTapData[base + MODTAP_DATA_OFFSET_GROUP], modTapData[base + MODTAP_DATA_OFFSET_HANDLER]);
 }
 
-func modTapHandler0(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func noopModTapHandler(action) var {
+  return @noopModTapHandler;
+}
+func modTapHandler0(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(0, 0, 43 /* "⇥" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(43 /* "⇥" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(43 /* "⇥" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler0;
 }
 
 const modTapLayerActivations0 = [[01 00 00 00 00 00 00]];
 
-func modTapHandler1(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler1(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(1, 0, 20 /* "Q" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(20 /* "Q" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(20 /* "Q" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(1, 0, 66 /* "F9" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(66 /* "F9" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(66 /* "F9" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler1;
 }
 
 const modTapLayerActivations1 = [[01 00 01 00 00 00 00]];
 
-func modTapHandler2(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler2(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(2, 0, 26 /* "W" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(26 /* "W" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(26 /* "W" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(2, 0, 67 /* "F10" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(67 /* "F10" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(67 /* "F10" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler2;
 }
 
 const modTapLayerActivations2 = [[01 00 01 00 00 00 00]];
 
-func modTapHandler3(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler3(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(3, 0, 8 /* "E" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(8 /* "E" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(8 /* "E" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(3, 0, 68 /* "F11" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(68 /* "F11" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(68 /* "F11" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler3;
 }
 
 const modTapLayerActivations3 = [[01 00 01 00 00 00 00]];
 
-func modTapHandler4(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler4(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(4, 0, 21 /* "R" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(21 /* "R" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(21 /* "R" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(4, 0, 69 /* "F12" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(69 /* "F12" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(69 /* "F12" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler4;
 }
 
 const modTapLayerActivations4 = [[01 00 01 00 00 00 00]];
 
-func modTapHandler5(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler5(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(5, 0, 23 /* "T" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(23 /* "T" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(23 /* "T" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(5, 0, 222 /* "🔆" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(222 /* "🔆" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(222 /* "🔆" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler5;
 }
 
 const modTapLayerActivations5 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler6(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler6(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(6, 0, 28 /* "Y" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(28 /* "Y" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(28 /* "Y" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(6, 0, 217 /* "🔊" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(217 /* "🔊" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(217 /* "🔊" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler6;
 }
 
 const modTapLayerActivations6 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler7(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler7(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(7, 0, 24 /* "U" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(24 /* "U" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(24 /* "U" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(7, 0, 42 /* "⌫" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(42 /* "⌫" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(42 /* "⌫" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler7;
 }
 
 const modTapLayerActivations7 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler8(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler8(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(8, 0, 12 /* "I" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(12 /* "I" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(12 /* "I" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(8, 0, 82 /* "↑" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(82 /* "↑" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(82 /* "↑" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler8;
 }
 
 const modTapLayerActivations8 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler9(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler9(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(9, 0, 18 /* "O" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(18 /* "O" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(18 /* "O" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(9, 0, 76 /* "⌦" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(76 /* "⌦" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(76 /* "⌦" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler9;
 }
 
 const modTapLayerActivations9 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler10(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler10(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(10, 0, 19 /* "P" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(19 /* "P" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(19 /* "P" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(10, 0, 75 /* "⇞" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(75 /* "⇞" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(75 /* "⇞" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler10;
 }
 
 const modTapLayerActivations10 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler11(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler11(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(11, 0, 42 /* "⌫" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(42 /* "⌫" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(42 /* "⌫" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(11, 0, 74 /* "⇱" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(74 /* "⇱" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(74 /* "⇱" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler11;
 }
 
 const modTapLayerActivations11 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler12(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler12(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(12, 0, 224 /* "⌃" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(224 /* "⌃" */);
+      return @(action) var {
+        releaseScanCodeButton(224 /* "⌃" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(12, 0, 41 /* "⎋" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(41 /* "⎋" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(41 /* "⎋" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler12;
 }
 
 const modTapLayerActivations12 = [[03 00 00 00 00 00 00]];
 
-func modTapHandler13(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler13(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(13, 0, 227 /* "⌘" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(227 /* "⌘" */);
+      return @(action) var {
+        releaseScanCodeButton(227 /* "⌘" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(13, 0, 4 /* "A" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(4 /* "A" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(4 /* "A" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(13, 0, 62 /* "F5" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(62 /* "F5" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(62 /* "F5" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(13, 0, 227 /* "⌘" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(227 /* "⌘" */);
+      return @(action) var {
+        releaseScanCodeButton(227 /* "⌘" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
+  return @modTapHandler13;
 }
 
 const modTapLayerActivations13 = [[03 00 01 02 00 00 00]];
 
-func modTapHandler14(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler14(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(14, 0, 226 /* "⌥" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(226 /* "⌥" */);
+      return @(action) var {
+        releaseScanCodeButton(226 /* "⌥" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(14, 0, 22 /* "S" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(22 /* "S" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(22 /* "S" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(14, 0, 63 /* "F6" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(63 /* "F6" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(63 /* "F6" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(14, 0, 226 /* "⌥" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(226 /* "⌥" */);
+      return @(action) var {
+        releaseScanCodeButton(226 /* "⌥" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
+  return @modTapHandler14;
 }
 
 const modTapLayerActivations14 = [[03 00 01 02 00 00 00]];
 
-func modTapHandler15(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler15(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(15, 0, 224 /* "⌃" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(224 /* "⌃" */);
+      return @(action) var {
+        releaseScanCodeButton(224 /* "⌃" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(15, 0, 7 /* "D" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(7 /* "D" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(7 /* "D" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(15, 0, 64 /* "F7" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(64 /* "F7" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(64 /* "F7" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(15, 0, 224 /* "⌃" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(224 /* "⌃" */);
+      return @(action) var {
+        releaseScanCodeButton(224 /* "⌃" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
+  return @modTapHandler15;
 }
 
 const modTapLayerActivations15 = [[03 00 01 02 00 00 00]];
 
-func modTapHandler16(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler16(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(16, 0, 225 /* "⇧" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(225 /* "⇧" */);
+      return @(action) var {
+        releaseScanCodeButton(225 /* "⇧" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(16, 0, 9 /* "F" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(9 /* "F" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(9 /* "F" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(16, 0, 65 /* "F8" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(65 /* "F8" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(65 /* "F8" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(16, 0, 225 /* "⇧" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(225 /* "⇧" */);
+      return @(action) var {
+        releaseScanCodeButton(225 /* "⇧" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
+  return @modTapHandler16;
 }
 
 const modTapLayerActivations16 = [[03 00 01 02 00 00 00]];
 
-func modTapHandler17(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler17(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(17, 0, 10 /* "G" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(10 /* "G" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(10 /* "G" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(17, 0, 223 /* "🔅" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(223 /* "🔅" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(223 /* "🔅" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler17;
 }
 
 const modTapLayerActivations17 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler18(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler18(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(18, 0, 11 /* "H" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(11 /* "H" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(11 /* "H" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(18, 0, 218 /* "🔈" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(218 /* "🔈" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(218 /* "🔈" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler18;
 }
 
 const modTapLayerActivations18 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler19(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler19(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(19, 0, 229 /* "⇧" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(229 /* "⇧" */);
+      return @(action) var {
+        releaseScanCodeButton(229 /* "⇧" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(19, 0, 13 /* "J" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(13 /* "J" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(13 /* "J" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(19, 0, 229 /* "⇧" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(229 /* "⇧" */);
+      return @(action) var {
+        releaseScanCodeButton(229 /* "⇧" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(19, 0, 80 /* "←" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(80 /* "←" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(80 /* "←" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler19;
 }
 
 const modTapLayerActivations19 = [[03 00 02 01 00 00 00]];
 
-func modTapHandler20(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler20(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(20, 0, 228 /* "⌃" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(228 /* "⌃" */);
+      return @(action) var {
+        releaseScanCodeButton(228 /* "⌃" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(20, 0, 14 /* "K" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(14 /* "K" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(14 /* "K" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(20, 0, 228 /* "⌃" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(228 /* "⌃" */);
+      return @(action) var {
+        releaseScanCodeButton(228 /* "⌃" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(20, 0, 81 /* "↓" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(81 /* "↓" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(81 /* "↓" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler20;
 }
 
 const modTapLayerActivations20 = [[03 00 02 01 00 00 00]];
 
-func modTapHandler21(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler21(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(21, 0, 230 /* "⌥" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(230 /* "⌥" */);
+      return @(action) var {
+        releaseScanCodeButton(230 /* "⌥" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(21, 0, 15 /* "L" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(15 /* "L" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(15 /* "L" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(21, 0, 230 /* "⌥" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(230 /* "⌥" */);
+      return @(action) var {
+        releaseScanCodeButton(230 /* "⌥" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(21, 0, 79 /* "→" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(79 /* "→" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(79 /* "→" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler21;
 }
 
 const modTapLayerActivations21 = [[03 00 02 01 00 00 00]];
 
-func modTapHandler22(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler22(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(22, 0, 231 /* "⌘" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(231 /* "⌘" */);
+      return @(action) var {
+        releaseScanCodeButton(231 /* "⌘" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(22, 0, 51 /* ";" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(51 /* ";" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(51 /* ";" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(22, 0, 231 /* "⌘" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(231 /* "⌘" */);
+      return @(action) var {
+        releaseScanCodeButton(231 /* "⌘" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(22, 0, 78 /* "⇟" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(78 /* "⇟" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(78 /* "⇟" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler22;
 }
 
 const modTapLayerActivations22 = [[03 00 02 01 00 00 00]];
 
-func modTapHandler23(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler23(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(23, 0, 52 /* "'" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(52 /* "'" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(52 /* "'" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(23, 0, 77 /* "⇲" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(77 /* "⇲" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(77 /* "⇲" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler23;
 }
 
 const modTapLayerActivations23 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler24(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler24(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(24, 0, 225 /* "⇧" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(225 /* "⇧" */);
+      return @(action) var {
+        releaseScanCodeButton(225 /* "⇧" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
+  return @modTapHandler24;
 }
 
 const modTapLayerActivations24 = [[02 00 00 00 00 00 00]];
 
-func modTapHandler25(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler25(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(25, 0, 29 /* "Z" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(29 /* "Z" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(29 /* "Z" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(25, 0, 58 /* "F1" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(58 /* "F1" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(58 /* "F1" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler25;
 }
 
 const modTapLayerActivations25 = [[01 00 01 00 00 00 00]];
 
-func modTapHandler26(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler26(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(26, 0, 27 /* "X" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(27 /* "X" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(27 /* "X" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(26, 0, 59 /* "F2" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(59 /* "F2" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(59 /* "F2" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler26;
 }
 
 const modTapLayerActivations26 = [[01 00 01 00 00 00 00]];
 
-func modTapHandler27(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler27(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(27, 0, 6 /* "C" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(6 /* "C" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(6 /* "C" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(27, 0, 60 /* "F3" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(60 /* "F3" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(60 /* "F3" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler27;
 }
 
 const modTapLayerActivations27 = [[01 00 01 00 00 00 00]];
 
-func modTapHandler28(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler28(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(28, 0, 25 /* "V" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(25 /* "V" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(25 /* "V" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 2) {
+  else if (resolvedLayerIndex == 2) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(28, 0, 61 /* "F4" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(61 /* "F4" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(61 /* "F4" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler28;
 }
 
 const modTapLayerActivations28 = [[01 00 01 00 00 00 00]];
 
-func modTapHandler29(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler29(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(29, 0, 5 /* "B" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(5 /* "B" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(5 /* "B" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler29;
 }
 
 const modTapLayerActivations29 = [[01 00 00 00 00 00 00]];
 
-func modTapHandler30(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler30(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(30, 0, 17 /* "N" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(17 /* "N" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(17 /* "N" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(30, 0, 210 /* "🔇" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(210 /* "🔇" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(210 /* "🔇" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler30;
 }
 
 const modTapLayerActivations30 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler31(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler31(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(31, 0, 16 /* "M" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(16 /* "M" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(16 /* "M" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler31;
 }
 
 const modTapLayerActivations31 = [[01 00 00 00 00 00 00]];
 
-func modTapHandler32(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler32(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(32, 0, 54 /* "," */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(54 /* "," */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(54 /* "," */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler32;
 }
 
 const modTapLayerActivations32 = [[01 00 00 00 00 00 00]];
 
-func modTapHandler33(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler33(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(33, 0, 55 /* "." */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(55 /* "." */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(55 /* "." */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler33;
 }
 
 const modTapLayerActivations33 = [[01 00 00 00 00 00 00]];
 
-func modTapHandler34(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler34(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(34, 0, 56 /* "/" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(56 /* "/" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(56 /* "/" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler34;
 }
 
 const modTapLayerActivations34 = [[01 00 00 00 00 00 00]];
 
-func modTapHandler35(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler35(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(35, 0, 229 /* "⇧" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(229 /* "⇧" */);
+      return @(action) var {
+        releaseScanCodeButton(229 /* "⇧" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
+  return @modTapHandler35;
 }
 
 const modTapLayerActivations35 = [[02 00 00 00 00 00 00]];
 
-func modTapHandler36(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler36(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(36, 0, 227 /* "⌘" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(227 /* "⌘" */);
+      return @(action) var {
+        releaseScanCodeButton(227 /* "⌘" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
+  return @modTapHandler36;
 }
 
 const modTapLayerActivations36 = [[02 00 00 00 00 00 00]];
 
-func modTapHandler37(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler37(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       pressScanCodeButton(37, 0, 226 /* "⌥" */, 0);
 
-      return;
-    }
-    if (action == MODTAP_HANDLER_RELEASE_HOLD) {
-      releaseScanCodeButton(226 /* "⌥" */);
+      return @(action) var {
+        releaseScanCodeButton(226 /* "⌥" */);
 
-      return;
+        return @noopModTapHandler;
+      };
     }
-    return;
   }
+  return @modTapHandler37;
 }
 
 const modTapLayerActivations37 = [[02 00 00 00 00 00 00]];
 
-func modTapHandler38(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler38(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       deactivateGlobal();
@@ -2565,52 +2367,45 @@ func modTapHandler38(action) {
       activate3NoRelease();
       activateGlobal();
       modTapLayerPossibility[0] = 1;
-      return;
+      return @noopModTapHandler;
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(38, 0, 44 /* "⎵" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(44 /* "⎵" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(44 /* "⎵" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler38;
 }
 
 const modTapLayerActivations38 = [[07 00 00 00 00 00 00]];
 
-func modTapHandler39(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler39(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(39, 0, 44 /* "⎵" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(44 /* "⎵" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(44 /* "⎵" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(39, 0, 44 /* "⎵" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(44 /* "⎵" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(44 /* "⎵" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler39;
 }
 
 const modTapLayerActivations39 = [[01 00 00 01 00 00 00]];
 
-func modTapHandler41(action) {
-  var resolvedLayerIndex = resolveLayerIndex();
+func modTapHandler41(action) var {
+  final resolvedLayerIndex = resolveLayerIndex();
   if (resolvedLayerIndex == 0) {
     if (action == MODTAP_HANDLER_PRESS_HOLD) {
       deactivateGlobal();
@@ -2618,29 +2413,24 @@ func modTapHandler41(action) {
       activate2NoRelease();
       activateGlobal();
       modTapLayerPossibility[0] = 1;
-      return;
+      return @noopModTapHandler;
     }
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(41, 0, 40 /* "↵" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(40 /* "↵" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(40 /* "↵" */);
-      return;
-    }
-    return;
   }
-  if (resolvedLayerIndex == 3) {
+  else if (resolvedLayerIndex == 3) {
     if (action == MODTAP_HANDLER_PRESS_TAP) {
       pressScanCodeButton(41, 0, 40 /* "↵" */, 0);
-      return;
+      return @(action) var {
+        releaseScanCodeButton(40 /* "↵" */);
+      };
     }
-    if (action == MODTAP_HANDLER_RELEASE_TAP) {
-      releaseScanCodeButton(40 /* "↵" */);
-      return;
-    }
-    return;
   }
+  return @modTapHandler41;
 }
 
 const modTapLayerActivations41 = [[07 00 00 01 00 00 00]];
@@ -2710,12 +2500,12 @@ func onPress0() {
 func onRelease0() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler0);
+  handleModTapRelease(@modTapHandler0, 0);
   dispatchToLayer([<0, @onRelease0_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress0_0() {
-  handleModTapPress(@modTapHandler0, 1, modTapLayerActivations0, 200);
+  handleModTapPress(@modTapHandler0, 0, 1, modTapLayerActivations0, 200);
 }
 func onRelease0_0() {
 }
@@ -2743,12 +2533,12 @@ func onPress1() {
 func onRelease1() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler1);
+  handleModTapRelease(@modTapHandler1, 1);
   dispatchToLayer([<0, @onRelease1_1, 0, 0, @onRelease1_4, 0, 0>]);
 }
 
 func onPress1_0() {
-  handleModTapPress(@modTapHandler1, 1, modTapLayerActivations1, 200);
+  handleModTapPress(@modTapHandler1, 1, 1, modTapLayerActivations1, 200);
 }
 func onRelease1_0() {
 }
@@ -2761,7 +2551,7 @@ func onRelease1_1() {
 }
 
 func onPress1_2() {
-  handleModTapPress(@modTapHandler1, 1, modTapLayerActivations1, 200);
+  handleModTapPress(@modTapHandler1, 1, 1, modTapLayerActivations1, 200);
 }
 func onRelease1_2() {
 }
@@ -2793,12 +2583,12 @@ func onPress2() {
 func onRelease2() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler2);
+  handleModTapRelease(@modTapHandler2, 2);
   dispatchToLayer([<0, @onRelease2_1, 0, 0, @onRelease2_4, 0, 0>]);
 }
 
 func onPress2_0() {
-  handleModTapPress(@modTapHandler2, 1, modTapLayerActivations2, 200);
+  handleModTapPress(@modTapHandler2, 2, 1, modTapLayerActivations2, 200);
 }
 func onRelease2_0() {
 }
@@ -2811,7 +2601,7 @@ func onRelease2_1() {
 }
 
 func onPress2_2() {
-  handleModTapPress(@modTapHandler2, 1, modTapLayerActivations2, 200);
+  handleModTapPress(@modTapHandler2, 2, 1, modTapLayerActivations2, 200);
 }
 func onRelease2_2() {
 }
@@ -2843,12 +2633,12 @@ func onPress3() {
 func onRelease3() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler3);
+  handleModTapRelease(@modTapHandler3, 3);
   dispatchToLayer([<0, @onRelease3_1, 0, 0, @onRelease3_4, 0, 0>]);
 }
 
 func onPress3_0() {
-  handleModTapPress(@modTapHandler3, 1, modTapLayerActivations3, 200);
+  handleModTapPress(@modTapHandler3, 3, 1, modTapLayerActivations3, 200);
 }
 func onRelease3_0() {
 }
@@ -2861,7 +2651,7 @@ func onRelease3_1() {
 }
 
 func onPress3_2() {
-  handleModTapPress(@modTapHandler3, 1, modTapLayerActivations3, 200);
+  handleModTapPress(@modTapHandler3, 3, 1, modTapLayerActivations3, 200);
 }
 func onRelease3_2() {
 }
@@ -2893,12 +2683,12 @@ func onPress4() {
 func onRelease4() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler4);
+  handleModTapRelease(@modTapHandler4, 4);
   dispatchToLayer([<0, @onRelease4_1, 0, 0, @onRelease4_4, 0, 0>]);
 }
 
 func onPress4_0() {
-  handleModTapPress(@modTapHandler4, 1, modTapLayerActivations4, 200);
+  handleModTapPress(@modTapHandler4, 4, 1, modTapLayerActivations4, 200);
 }
 func onRelease4_0() {
 }
@@ -2911,7 +2701,7 @@ func onRelease4_1() {
 }
 
 func onPress4_2() {
-  handleModTapPress(@modTapHandler4, 1, modTapLayerActivations4, 200);
+  handleModTapPress(@modTapHandler4, 4, 1, modTapLayerActivations4, 200);
 }
 func onRelease4_2() {
 }
@@ -2943,12 +2733,12 @@ func onPress5() {
 func onRelease5() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler5);
+  handleModTapRelease(@modTapHandler5, 5);
   dispatchToLayer([<0, @onRelease5_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress5_0() {
-  handleModTapPress(@modTapHandler5, 1, modTapLayerActivations5, 200);
+  handleModTapPress(@modTapHandler5, 5, 1, modTapLayerActivations5, 200);
 }
 func onRelease5_0() {
 }
@@ -2961,7 +2751,7 @@ func onRelease5_1() {
 }
 
 func onPress5_3() {
-  handleModTapPress(@modTapHandler5, 1, modTapLayerActivations5, 200);
+  handleModTapPress(@modTapHandler5, 5, 1, modTapLayerActivations5, 200);
 }
 func onRelease5_3() {
 }
@@ -2982,12 +2772,12 @@ func onPress6() {
 func onRelease6() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler6);
+  handleModTapRelease(@modTapHandler6, 6);
   dispatchToLayer([<0, @onRelease6_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress6_0() {
-  handleModTapPress(@modTapHandler6, 2, modTapLayerActivations6, 200);
+  handleModTapPress(@modTapHandler6, 6, 2, modTapLayerActivations6, 200);
 }
 func onRelease6_0() {
 }
@@ -3000,7 +2790,7 @@ func onRelease6_1() {
 }
 
 func onPress6_3() {
-  handleModTapPress(@modTapHandler6, 2, modTapLayerActivations6, 200);
+  handleModTapPress(@modTapHandler6, 6, 2, modTapLayerActivations6, 200);
 }
 func onRelease6_3() {
 }
@@ -3013,12 +2803,12 @@ func onPress7() {
 func onRelease7() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler7);
+  handleModTapRelease(@modTapHandler7, 7);
   dispatchToLayer([<0, @onRelease7_1, 0, 0, 0, @onRelease7_5, 0>]);
 }
 
 func onPress7_0() {
-  handleModTapPress(@modTapHandler7, 2, modTapLayerActivations7, 200);
+  handleModTapPress(@modTapHandler7, 7, 2, modTapLayerActivations7, 200);
 }
 func onRelease7_0() {
 }
@@ -3031,7 +2821,7 @@ func onRelease7_1() {
 }
 
 func onPress7_3() {
-  handleModTapPress(@modTapHandler7, 2, modTapLayerActivations7, 200);
+  handleModTapPress(@modTapHandler7, 7, 2, modTapLayerActivations7, 200);
 }
 func onRelease7_3() {
 }
@@ -3051,12 +2841,12 @@ func onPress8() {
 func onRelease8() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler8);
+  handleModTapRelease(@modTapHandler8, 8);
   dispatchToLayer([<0, @onRelease8_1, 0, 0, 0, @onRelease8_5, 0>]);
 }
 
 func onPress8_0() {
-  handleModTapPress(@modTapHandler8, 2, modTapLayerActivations8, 200);
+  handleModTapPress(@modTapHandler8, 8, 2, modTapLayerActivations8, 200);
 }
 func onRelease8_0() {
 }
@@ -3069,7 +2859,7 @@ func onRelease8_1() {
 }
 
 func onPress8_3() {
-  handleModTapPress(@modTapHandler8, 2, modTapLayerActivations8, 200);
+  handleModTapPress(@modTapHandler8, 8, 2, modTapLayerActivations8, 200);
 }
 func onRelease8_3() {
 }
@@ -3089,12 +2879,12 @@ func onPress9() {
 func onRelease9() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler9);
+  handleModTapRelease(@modTapHandler9, 9);
   dispatchToLayer([<0, @onRelease9_1, 0, 0, 0, @onRelease9_5, 0>]);
 }
 
 func onPress9_0() {
-  handleModTapPress(@modTapHandler9, 2, modTapLayerActivations9, 200);
+  handleModTapPress(@modTapHandler9, 9, 2, modTapLayerActivations9, 200);
 }
 func onRelease9_0() {
 }
@@ -3107,7 +2897,7 @@ func onRelease9_1() {
 }
 
 func onPress9_3() {
-  handleModTapPress(@modTapHandler9, 2, modTapLayerActivations9, 200);
+  handleModTapPress(@modTapHandler9, 9, 2, modTapLayerActivations9, 200);
 }
 func onRelease9_3() {
 }
@@ -3127,12 +2917,12 @@ func onPress10() {
 func onRelease10() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler10);
+  handleModTapRelease(@modTapHandler10, 10);
   dispatchToLayer([<0, @onRelease10_1, 0, 0, 0, @onRelease10_5, 0>]);
 }
 
 func onPress10_0() {
-  handleModTapPress(@modTapHandler10, 2, modTapLayerActivations10, 200);
+  handleModTapPress(@modTapHandler10, 10, 2, modTapLayerActivations10, 200);
 }
 func onRelease10_0() {
 }
@@ -3145,7 +2935,7 @@ func onRelease10_1() {
 }
 
 func onPress10_3() {
-  handleModTapPress(@modTapHandler10, 2, modTapLayerActivations10, 200);
+  handleModTapPress(@modTapHandler10, 10, 2, modTapLayerActivations10, 200);
 }
 func onRelease10_3() {
 }
@@ -3165,12 +2955,12 @@ func onPress11() {
 func onRelease11() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler11);
+  handleModTapRelease(@modTapHandler11, 11);
   dispatchToLayer([<0, @onRelease11_1, 0, 0, 0, @onRelease11_5, 0>]);
 }
 
 func onPress11_0() {
-  handleModTapPress(@modTapHandler11, 2, modTapLayerActivations11, 200);
+  handleModTapPress(@modTapHandler11, 11, 2, modTapLayerActivations11, 200);
 }
 func onRelease11_0() {
 }
@@ -3185,7 +2975,7 @@ func onRelease11_1() {
 }
 
 func onPress11_3() {
-  handleModTapPress(@modTapHandler11, 2, modTapLayerActivations11, 200);
+  handleModTapPress(@modTapHandler11, 11, 2, modTapLayerActivations11, 200);
 }
 func onRelease11_3() {
 }
@@ -3212,12 +3002,12 @@ func onPress12() {
 func onRelease12() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler12);
+  handleModTapRelease(@modTapHandler12, 12);
   dispatchToLayer([<0, @onRelease12_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress12_0() {
-  handleModTapPress(@modTapHandler12, 4, modTapLayerActivations12, 200);
+  handleModTapPress(@modTapHandler12, 12, 4, modTapLayerActivations12, 200);
 }
 func onRelease12_0() {
 }
@@ -3248,12 +3038,12 @@ func onPress13() {
 func onRelease13() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler13);
+  handleModTapRelease(@modTapHandler13, 13);
   dispatchToLayer([<0, @onRelease13_1, 0, 0, 0, @onRelease13_5, 0>]);
 }
 
 func onPress13_0() {
-  handleModTapPress(@modTapHandler13, 1, modTapLayerActivations13, 200);
+  handleModTapPress(@modTapHandler13, 13, 1, modTapLayerActivations13, 200);
 }
 func onRelease13_0() {
 }
@@ -3268,13 +3058,13 @@ func onRelease13_1() {
 }
 
 func onPress13_2() {
-  handleModTapPress(@modTapHandler13, 1, modTapLayerActivations13, 200);
+  handleModTapPress(@modTapHandler13, 13, 1, modTapLayerActivations13, 200);
 }
 func onRelease13_2() {
 }
 
 func onPress13_3() {
-  handleModTapPress(@modTapHandler13, 1, modTapLayerActivations13, 200);
+  handleModTapPress(@modTapHandler13, 13, 1, modTapLayerActivations13, 200);
 }
 func onRelease13_3() {
 }
@@ -3302,12 +3092,12 @@ func onPress14() {
 func onRelease14() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler14);
+  handleModTapRelease(@modTapHandler14, 14);
   dispatchToLayer([<0, @onRelease14_1, 0, 0, 0, @onRelease14_5, 0>]);
 }
 
 func onPress14_0() {
-  handleModTapPress(@modTapHandler14, 1, modTapLayerActivations14, 200);
+  handleModTapPress(@modTapHandler14, 14, 1, modTapLayerActivations14, 200);
 }
 func onRelease14_0() {
 }
@@ -3322,13 +3112,13 @@ func onRelease14_1() {
 }
 
 func onPress14_2() {
-  handleModTapPress(@modTapHandler14, 1, modTapLayerActivations14, 200);
+  handleModTapPress(@modTapHandler14, 14, 1, modTapLayerActivations14, 200);
 }
 func onRelease14_2() {
 }
 
 func onPress14_3() {
-  handleModTapPress(@modTapHandler14, 1, modTapLayerActivations14, 200);
+  handleModTapPress(@modTapHandler14, 14, 1, modTapLayerActivations14, 200);
 }
 func onRelease14_3() {
 }
@@ -3356,12 +3146,12 @@ func onPress15() {
 func onRelease15() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler15);
+  handleModTapRelease(@modTapHandler15, 15);
   dispatchToLayer([<0, @onRelease15_1, 0, 0, 0, @onRelease15_5, 0>]);
 }
 
 func onPress15_0() {
-  handleModTapPress(@modTapHandler15, 1, modTapLayerActivations15, 200);
+  handleModTapPress(@modTapHandler15, 15, 1, modTapLayerActivations15, 200);
 }
 func onRelease15_0() {
 }
@@ -3376,13 +3166,13 @@ func onRelease15_1() {
 }
 
 func onPress15_2() {
-  handleModTapPress(@modTapHandler15, 1, modTapLayerActivations15, 200);
+  handleModTapPress(@modTapHandler15, 15, 1, modTapLayerActivations15, 200);
 }
 func onRelease15_2() {
 }
 
 func onPress15_3() {
-  handleModTapPress(@modTapHandler15, 1, modTapLayerActivations15, 200);
+  handleModTapPress(@modTapHandler15, 15, 1, modTapLayerActivations15, 200);
 }
 func onRelease15_3() {
 }
@@ -3410,12 +3200,12 @@ func onPress16() {
 func onRelease16() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler16);
+  handleModTapRelease(@modTapHandler16, 16);
   dispatchToLayer([<0, @onRelease16_1, 0, 0, 0, @onRelease16_5, 0>]);
 }
 
 func onPress16_0() {
-  handleModTapPress(@modTapHandler16, 1, modTapLayerActivations16, 150);
+  handleModTapPress(@modTapHandler16, 16, 1, modTapLayerActivations16, 150);
 }
 func onRelease16_0() {
 }
@@ -3430,13 +3220,13 @@ func onRelease16_1() {
 }
 
 func onPress16_2() {
-  handleModTapPress(@modTapHandler16, 1, modTapLayerActivations16, 200);
+  handleModTapPress(@modTapHandler16, 16, 1, modTapLayerActivations16, 200);
 }
 func onRelease16_2() {
 }
 
 func onPress16_3() {
-  handleModTapPress(@modTapHandler16, 1, modTapLayerActivations16, 200);
+  handleModTapPress(@modTapHandler16, 16, 1, modTapLayerActivations16, 200);
 }
 func onRelease16_3() {
 }
@@ -3464,12 +3254,12 @@ func onPress17() {
 func onRelease17() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler17);
+  handleModTapRelease(@modTapHandler17, 17);
   dispatchToLayer([<0, @onRelease17_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress17_0() {
-  handleModTapPress(@modTapHandler17, 1, modTapLayerActivations17, 200);
+  handleModTapPress(@modTapHandler17, 17, 1, modTapLayerActivations17, 200);
 }
 func onRelease17_0() {
 }
@@ -3484,7 +3274,7 @@ func onRelease17_1() {
 }
 
 func onPress17_3() {
-  handleModTapPress(@modTapHandler17, 1, modTapLayerActivations17, 200);
+  handleModTapPress(@modTapHandler17, 17, 1, modTapLayerActivations17, 200);
 }
 func onRelease17_3() {
 }
@@ -3497,12 +3287,12 @@ func onPress18() {
 func onRelease18() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler18);
+  handleModTapRelease(@modTapHandler18, 18);
   dispatchToLayer([<0, @onRelease18_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress18_0() {
-  handleModTapPress(@modTapHandler18, 2, modTapLayerActivations18, 200);
+  handleModTapPress(@modTapHandler18, 18, 2, modTapLayerActivations18, 200);
 }
 func onRelease18_0() {
 }
@@ -3517,7 +3307,7 @@ func onRelease18_1() {
 }
 
 func onPress18_3() {
-  handleModTapPress(@modTapHandler18, 2, modTapLayerActivations18, 200);
+  handleModTapPress(@modTapHandler18, 18, 2, modTapLayerActivations18, 200);
 }
 func onRelease18_3() {
 }
@@ -3530,12 +3320,12 @@ func onPress19() {
 func onRelease19() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler19);
+  handleModTapRelease(@modTapHandler19, 19);
   dispatchToLayer([<0, @onRelease19_1, 0, 0, 0, @onRelease19_5, 0>]);
 }
 
 func onPress19_0() {
-  handleModTapPress(@modTapHandler19, 2, modTapLayerActivations19, 150);
+  handleModTapPress(@modTapHandler19, 19, 2, modTapLayerActivations19, 150);
 }
 func onRelease19_0() {
 }
@@ -3550,13 +3340,13 @@ func onRelease19_1() {
 }
 
 func onPress19_2() {
-  handleModTapPress(@modTapHandler19, 2, modTapLayerActivations19, 200);
+  handleModTapPress(@modTapHandler19, 19, 2, modTapLayerActivations19, 200);
 }
 func onRelease19_2() {
 }
 
 func onPress19_3() {
-  handleModTapPress(@modTapHandler19, 2, modTapLayerActivations19, 200);
+  handleModTapPress(@modTapHandler19, 19, 2, modTapLayerActivations19, 200);
 }
 func onRelease19_3() {
 }
@@ -3576,12 +3366,12 @@ func onPress20() {
 func onRelease20() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler20);
+  handleModTapRelease(@modTapHandler20, 20);
   dispatchToLayer([<0, @onRelease20_1, 0, 0, 0, @onRelease20_5, 0>]);
 }
 
 func onPress20_0() {
-  handleModTapPress(@modTapHandler20, 2, modTapLayerActivations20, 200);
+  handleModTapPress(@modTapHandler20, 20, 2, modTapLayerActivations20, 200);
 }
 func onRelease20_0() {
 }
@@ -3596,13 +3386,13 @@ func onRelease20_1() {
 }
 
 func onPress20_2() {
-  handleModTapPress(@modTapHandler20, 2, modTapLayerActivations20, 200);
+  handleModTapPress(@modTapHandler20, 20, 2, modTapLayerActivations20, 200);
 }
 func onRelease20_2() {
 }
 
 func onPress20_3() {
-  handleModTapPress(@modTapHandler20, 2, modTapLayerActivations20, 200);
+  handleModTapPress(@modTapHandler20, 20, 2, modTapLayerActivations20, 200);
 }
 func onRelease20_3() {
 }
@@ -3622,12 +3412,12 @@ func onPress21() {
 func onRelease21() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler21);
+  handleModTapRelease(@modTapHandler21, 21);
   dispatchToLayer([<0, @onRelease21_1, 0, 0, 0, @onRelease21_5, 0>]);
 }
 
 func onPress21_0() {
-  handleModTapPress(@modTapHandler21, 2, modTapLayerActivations21, 200);
+  handleModTapPress(@modTapHandler21, 21, 2, modTapLayerActivations21, 200);
 }
 func onRelease21_0() {
 }
@@ -3642,13 +3432,13 @@ func onRelease21_1() {
 }
 
 func onPress21_2() {
-  handleModTapPress(@modTapHandler21, 2, modTapLayerActivations21, 200);
+  handleModTapPress(@modTapHandler21, 21, 2, modTapLayerActivations21, 200);
 }
 func onRelease21_2() {
 }
 
 func onPress21_3() {
-  handleModTapPress(@modTapHandler21, 2, modTapLayerActivations21, 200);
+  handleModTapPress(@modTapHandler21, 21, 2, modTapLayerActivations21, 200);
 }
 func onRelease21_3() {
 }
@@ -3668,12 +3458,12 @@ func onPress22() {
 func onRelease22() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler22);
+  handleModTapRelease(@modTapHandler22, 22);
   dispatchToLayer([<0, @onRelease22_1, 0, 0, 0, @onRelease22_5, 0>]);
 }
 
 func onPress22_0() {
-  handleModTapPress(@modTapHandler22, 2, modTapLayerActivations22, 200);
+  handleModTapPress(@modTapHandler22, 22, 2, modTapLayerActivations22, 200);
 }
 func onRelease22_0() {
 }
@@ -3688,13 +3478,13 @@ func onRelease22_1() {
 }
 
 func onPress22_2() {
-  handleModTapPress(@modTapHandler22, 2, modTapLayerActivations22, 200);
+  handleModTapPress(@modTapHandler22, 22, 2, modTapLayerActivations22, 200);
 }
 func onRelease22_2() {
 }
 
 func onPress22_3() {
-  handleModTapPress(@modTapHandler22, 2, modTapLayerActivations22, 200);
+  handleModTapPress(@modTapHandler22, 22, 2, modTapLayerActivations22, 200);
 }
 func onRelease22_3() {
 }
@@ -3714,12 +3504,12 @@ func onPress23() {
 func onRelease23() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler23);
+  handleModTapRelease(@modTapHandler23, 23);
   dispatchToLayer([<0, @onRelease23_1, 0, 0, 0, @onRelease23_5, 0>]);
 }
 
 func onPress23_0() {
-  handleModTapPress(@modTapHandler23, 2, modTapLayerActivations23, 200);
+  handleModTapPress(@modTapHandler23, 23, 2, modTapLayerActivations23, 200);
 }
 func onRelease23_0() {
 }
@@ -3732,7 +3522,7 @@ func onRelease23_1() {
 }
 
 func onPress23_3() {
-  handleModTapPress(@modTapHandler23, 2, modTapLayerActivations23, 200);
+  handleModTapPress(@modTapHandler23, 23, 2, modTapLayerActivations23, 200);
 }
 func onRelease23_3() {
 }
@@ -3752,12 +3542,12 @@ func onPress24() {
 func onRelease24() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler24);
+  handleModTapRelease(@modTapHandler24, 24);
 }
 
 func onPress24_0() {
 
-  handleModTapPress(@modTapHandler24, 4, modTapLayerActivations24, 200);
+  handleModTapPress(@modTapHandler24, 24, 4, modTapLayerActivations24, 200);
   checkWordCapsAndCapsLock();
 }
 func onRelease24_0() {
@@ -3778,12 +3568,12 @@ func onPress25() {
 func onRelease25() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler25);
+  handleModTapRelease(@modTapHandler25, 25);
   dispatchToLayer([<0, @onRelease25_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress25_0() {
-  handleModTapPress(@modTapHandler25, 1, modTapLayerActivations25, 200);
+  handleModTapPress(@modTapHandler25, 25, 1, modTapLayerActivations25, 200);
 }
 func onRelease25_0() {
 }
@@ -3796,7 +3586,7 @@ func onRelease25_1() {
 }
 
 func onPress25_2() {
-  handleModTapPress(@modTapHandler25, 1, modTapLayerActivations25, 200);
+  handleModTapPress(@modTapHandler25, 25, 1, modTapLayerActivations25, 200);
 }
 func onRelease25_2() {
 }
@@ -3818,12 +3608,12 @@ func onPress26() {
 func onRelease26() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler26);
+  handleModTapRelease(@modTapHandler26, 26);
   dispatchToLayer([<0, @onRelease26_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress26_0() {
-  handleModTapPress(@modTapHandler26, 1, modTapLayerActivations26, 200);
+  handleModTapPress(@modTapHandler26, 26, 1, modTapLayerActivations26, 200);
 }
 func onRelease26_0() {
 }
@@ -3838,7 +3628,7 @@ func onRelease26_1() {
 }
 
 func onPress26_2() {
-  handleModTapPress(@modTapHandler26, 1, modTapLayerActivations26, 200);
+  handleModTapPress(@modTapHandler26, 26, 1, modTapLayerActivations26, 200);
 }
 func onRelease26_2() {
 }
@@ -3860,12 +3650,12 @@ func onPress27() {
 func onRelease27() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler27);
+  handleModTapRelease(@modTapHandler27, 27);
   dispatchToLayer([<0, @onRelease27_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress27_0() {
-  handleModTapPress(@modTapHandler27, 1, modTapLayerActivations27, 200);
+  handleModTapPress(@modTapHandler27, 27, 1, modTapLayerActivations27, 200);
 }
 func onRelease27_0() {
 }
@@ -3878,7 +3668,7 @@ func onRelease27_1() {
 }
 
 func onPress27_2() {
-  handleModTapPress(@modTapHandler27, 1, modTapLayerActivations27, 200);
+  handleModTapPress(@modTapHandler27, 27, 1, modTapLayerActivations27, 200);
 }
 func onRelease27_2() {
 }
@@ -3900,12 +3690,12 @@ func onPress28() {
 func onRelease28() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler28);
+  handleModTapRelease(@modTapHandler28, 28);
   dispatchToLayer([<0, @onRelease28_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress28_0() {
-  handleModTapPress(@modTapHandler28, 1, modTapLayerActivations28, 200);
+  handleModTapPress(@modTapHandler28, 28, 1, modTapLayerActivations28, 200);
 }
 func onRelease28_0() {
 }
@@ -3918,7 +3708,7 @@ func onRelease28_1() {
 }
 
 func onPress28_2() {
-  handleModTapPress(@modTapHandler28, 1, modTapLayerActivations28, 200);
+  handleModTapPress(@modTapHandler28, 28, 1, modTapLayerActivations28, 200);
 }
 func onRelease28_2() {
 }
@@ -3931,12 +3721,12 @@ func onPress29() {
 func onRelease29() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler29);
+  handleModTapRelease(@modTapHandler29, 29);
   dispatchToLayer([<0, @onRelease29_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress29_0() {
-  handleModTapPress(@modTapHandler29, 1, modTapLayerActivations29, 200);
+  handleModTapPress(@modTapHandler29, 29, 1, modTapLayerActivations29, 200);
 }
 func onRelease29_0() {
 }
@@ -3958,12 +3748,12 @@ func onPress30() {
 func onRelease30() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler30);
+  handleModTapRelease(@modTapHandler30, 30);
   dispatchToLayer([<0, @onRelease30_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress30_0() {
-  handleModTapPress(@modTapHandler30, 2, modTapLayerActivations30, 200);
+  handleModTapPress(@modTapHandler30, 30, 2, modTapLayerActivations30, 200);
 }
 func onRelease30_0() {
 }
@@ -3978,7 +3768,7 @@ func onRelease30_1() {
 }
 
 func onPress30_3() {
-  handleModTapPress(@modTapHandler30, 2, modTapLayerActivations30, 200);
+  handleModTapPress(@modTapHandler30, 30, 2, modTapLayerActivations30, 200);
 }
 func onRelease30_3() {
 }
@@ -3991,12 +3781,12 @@ func onPress31() {
 func onRelease31() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler31);
+  handleModTapRelease(@modTapHandler31, 31);
   dispatchToLayer([<0, @onRelease31_1, 0, 0, 0, @onRelease31_5, 0>]);
 }
 
 func onPress31_0() {
-  handleModTapPress(@modTapHandler31, 2, modTapLayerActivations31, 200);
+  handleModTapPress(@modTapHandler31, 31, 2, modTapLayerActivations31, 200);
 }
 func onRelease31_0() {
 }
@@ -4023,12 +3813,12 @@ func onPress32() {
 func onRelease32() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler32);
+  handleModTapRelease(@modTapHandler32, 32);
   dispatchToLayer([<0, @onRelease32_1, 0, 0, 0, @onRelease32_5, 0>]);
 }
 
 func onPress32_0() {
-  handleModTapPress(@modTapHandler32, 2, modTapLayerActivations32, 200);
+  handleModTapPress(@modTapHandler32, 32, 2, modTapLayerActivations32, 200);
 }
 func onRelease32_0() {
 }
@@ -4057,12 +3847,12 @@ func onPress33() {
 func onRelease33() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler33);
+  handleModTapRelease(@modTapHandler33, 33);
   dispatchToLayer([<0, @onRelease33_1, 0, 0, 0, @onRelease33_5, 0>]);
 }
 
 func onPress33_0() {
-  handleModTapPress(@modTapHandler33, 2, modTapLayerActivations33, 200);
+  handleModTapPress(@modTapHandler33, 33, 2, modTapLayerActivations33, 200);
 }
 func onRelease33_0() {
 }
@@ -4089,12 +3879,12 @@ func onPress34() {
 func onRelease34() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler34);
+  handleModTapRelease(@modTapHandler34, 34);
   dispatchToLayer([<0, @onRelease34_1, 0, 0, 0, @onRelease34_5, 0>]);
 }
 
 func onPress34_0() {
-  handleModTapPress(@modTapHandler34, 2, modTapLayerActivations34, 200);
+  handleModTapPress(@modTapHandler34, 34, 2, modTapLayerActivations34, 200);
 }
 func onRelease34_0() {
 }
@@ -4121,13 +3911,13 @@ func onPress35() {
 func onRelease35() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler35);
+  handleModTapRelease(@modTapHandler35, 35);
   dispatchToLayer([<0, @onRelease35_1, 0, 0, 0, @onRelease35_5, 0>]);
 }
 
 func onPress35_0() {
 
-  handleModTapPress(@modTapHandler35, 4, modTapLayerActivations35, 200);
+  handleModTapPress(@modTapHandler35, 35, 4, modTapLayerActivations35, 200);
   checkWordCapsAndCapsLock();
 }
 func onRelease35_0() {
@@ -4176,12 +3966,12 @@ func onPress36() {
 func onRelease36() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler36);
+  handleModTapRelease(@modTapHandler36, 36);
   dispatchToLayer([<0, @onRelease36_1, 0, 0, 0, 0, 0>]);
 }
 
 func onPress36_0() {
-  handleModTapPress(@modTapHandler36, 4, modTapLayerActivations36, 200);
+  handleModTapPress(@modTapHandler36, 36, 4, modTapLayerActivations36, 200);
 }
 func onRelease36_0() {
 }
@@ -4201,7 +3991,7 @@ func onPress37() {
 func onRelease37() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler37);
+  handleModTapRelease(@modTapHandler37, 37);
   dispatchToLayer([<0, @onRelease37_1, 0, 0, 0, @onRelease37_5, 0>]);
 }
 
@@ -4210,7 +4000,7 @@ func onPress37_0() {
     _action_switchToNumpadLayer();
     return;
   }
-  handleModTapPress(@modTapHandler37, 4, modTapLayerActivations37, 200);
+  handleModTapPress(@modTapHandler37, 37, 4, modTapLayerActivations37, 200);
   checkWordCapsAndCapsLock();
 }
 func onRelease37_0() {
@@ -4252,7 +4042,7 @@ func onPress38() {
 func onRelease38() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler38);
+  handleModTapRelease(@modTapHandler38, 38);
   dispatchToLayer([<@onRelease38_0, @onRelease38_1, 0, @onRelease38_3, 0, @onRelease38_5, 0>]);
 }
 
@@ -4262,7 +4052,7 @@ func onPress38_0() {
     return;
   }
   modTapLayerPossibility[3] = 1;
-  handleModTapPress(@modTapHandler38, 4, modTapLayerActivations38, 200);
+  handleModTapPress(@modTapHandler38, 38, 4, modTapLayerActivations38, 200);
 }
 func onRelease38_0() {
   modTapLayerPossibility[0] = 0;
@@ -4314,18 +4104,18 @@ func onPress39() {
 func onRelease39() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler39);
+  handleModTapRelease(@modTapHandler39, 39);
   dispatchToLayer([<0, 0, 0, 0, 0, @onRelease39_5, 0>]);
 }
 
 func onPress39_0() {
-  handleModTapPress(@modTapHandler39, 8, modTapLayerActivations39, 200);
+  handleModTapPress(@modTapHandler39, 39, 8, modTapLayerActivations39, 200);
 }
 func onRelease39_0() {
 }
 
 func onPress39_3() {
-  handleModTapPress(@modTapHandler39, 8, modTapLayerActivations39, 200);
+  handleModTapPress(@modTapHandler39, 39, 8, modTapLayerActivations39, 200);
 }
 func onRelease39_3() {
 }
@@ -4406,13 +4196,13 @@ func onPress41() {
 func onRelease41() {
   globalRelease();
 
-  handleModTapRelease(@modTapHandler41);
+  handleModTapRelease(@modTapHandler41, 41);
   dispatchToLayer([<@onRelease41_0, 0, @onRelease41_2, 0, @onRelease41_4, @onRelease41_5, 0>]);
 }
 
 func onPress41_0() {
   modTapLayerPossibility[2] = 1;
-  handleModTapPress(@modTapHandler41, 16, modTapLayerActivations41, 200);
+  handleModTapPress(@modTapHandler41, 41, 16, modTapLayerActivations41, 200);
 }
 func onRelease41_0() {
   modTapLayerPossibility[0] = 0;
@@ -4439,7 +4229,7 @@ func onRelease41_2() {
 }
 
 func onPress41_3() {
-  handleModTapPress(@modTapHandler41, 16, modTapLayerActivations41, 200);
+  handleModTapPress(@modTapHandler41, 41, 16, modTapLayerActivations41, 200);
 }
 func onRelease41_3() {
 }

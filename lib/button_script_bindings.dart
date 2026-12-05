@@ -144,6 +144,9 @@ class ButtonScriptBindings {
     InBuiltScriptFunction('isDateTimeValid', 0, ReturnType.boolean, 0x84),
     InBuiltScriptFunction('generateTotp', 1, ReturnType.value, 0x85),
     InBuiltScriptFunction('getTotpPeriod', 1, ReturnType.value, 0x86),
+    InBuiltScriptFunction('getBatteryCount', 0, ReturnType.value, 0x87),
+    InBuiltScriptFunction('isBatteryCharging', 1, ReturnType.boolean, 0x88),
+    InBuiltScriptFunction('getBatteryCharge', 1, ReturnType.value, 0x89),
   ];
 
   static const constants = '''
@@ -445,6 +448,7 @@ const SCRIPT_ID_FLASH_WRITE_ACCESS_REQUESTED = 20;
 const SCRIPT_ID_BEACON_STARTED = 21;
 const SCRIPT_ID_LOCATION_ADVERTISING_UPDATE = 22;
 const SCRIPT_ID_RTC_UPDATE = 23;
+const SCRIPT_ID_REPORT_RECEIVED = 24;
 ''';
 
   static List<String> createRootFunctionList({
